@@ -24,3 +24,6 @@ data/
 
 .vscode/
 temp_docs/
+
+.agents/
+

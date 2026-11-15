@@ -13,7 +13,15 @@ from sqlalchemy.orm import Session
 
 from app.auth import verify_api_key
 from app.classifier import LLMUnavailableError, classify_ticket
-from app.schemas import ClassificationResult, HealthResponse, TicketInput
+from app.feedback import TicketNotFoundError, record_feedback
+from app.observability import flush_langfuse
+from app.schemas import (
+    ClassificationResult,
+    FeedbackInput,
+    FeedbackResponse,
+    HealthResponse,
+    TicketInput,
+)
 
 load_dotenv()
 
@@ -26,6 +34,13 @@ MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10MB (ADR-006 / Spec)
 def on_startup():
     # Cria as tabelas do banco se não existirem no startup da aplicação
     Base.metadata.create_all(bind=engine)
+
+
+@app.on_event("shutdown")
+def on_shutdown():
+    # O SDK do Langfuse envia eventos em lote numa thread de background.
+    # Sem o flush, traces/scores ainda na fila seriam perdidos ao derrubar a API.
+    flush_langfuse()
 
 
 @app.post("/classify", response_model=ClassificationResult)
@@ -60,6 +75,26 @@ def classify(
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Erro interno: {str(e)}")
+
+
+@app.post("/feedback", response_model=FeedbackResponse)
+def feedback(
+    payload: FeedbackInput,
+    db: Session = Depends(get_db),
+    _api_key: str = Depends(verify_api_key),
+) -> FeedbackResponse:
+    """
+    E4-04 — Feedback humano (Active Learning).
+
+    Marca se a classificação do agente estava correta. Atualiza
+    `ticket_logs.correct_classification` e envia o score `user_feedback`
+    (1.0 = acerto, 0.0 = erro) ao trace correspondente no Langfuse.
+    """
+    try:
+        updated_at = record_feedback(payload, db)
+    except TicketNotFoundError:
+        raise HTTPException(status_code=404, detail=f"Ticket '{payload.ticket_id}' não encontrado.")
+    return FeedbackResponse(ticket_id=payload.ticket_id, updated_at=updated_at)
 
 
 @app.post("/ingest")

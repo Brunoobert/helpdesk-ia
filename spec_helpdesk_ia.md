@@ -1,7 +1,7 @@
 # 📋 Spec — Help Desk IA com RAG, n8n e AWS
 
-> **Versão:** 1.7.1
-> **Status:** Etapa 4 Concluída | Em Andamento: Etapa 4.1 (E4-03, E4-06, E4-07 Concluídos)
+> **Versão:** 1.7.2
+> **Status:** Etapa 4 Concluída | Em Andamento: Etapa 4.1 (E4-03, E4-04, E4-06, E4-07 Concluídos)
 > **Última atualização:** 07/10/2026
 
 ---
@@ -165,7 +165,7 @@ Tarefas planejadas para a segunda etapa (RAG + base de conhecimento). **Não imp
 | ID | Tarefa | Prioridade | Status | Notas |
 |---|---|---|---|---|
 | E4-03 | **Versionamento & Auditoria Temporal no RAG** | Alta | ✅ Concluído | `app/rag.py`: chunks com `is_active`, `version` e `created_at`. Pré-filtro no Qdrant HNSW (ADR-005) |
-| E4-04 | **Feedback Humano (Active Learning)** | Média | ⏳ Pendente | `POST /feedback`: atualiza `correct_classification` no PostgreSQL e registra score de acurácia no Langfuse |
+| E4-04 | **Feedback Humano (Active Learning)** | Média | ✅ Concluído | `POST /feedback`: atualiza `correct_classification` no PostgreSQL e registra score `user_feedback` (1.0/0.0) no trace do Langfuse (`ticket_logs.id == trace.id`) |
 | E4-05 | **Golden Dataset & Evals com Pacing de Rate Limit** | Alta | ⏳ Pendente | `tests/golden_dataset.json` (20 casos) e `evals/run_evals.py` com delay entre chamadas para respeitar cotas TPM/RPM da Groq |
 | E4-06 | **Troca Dinâmica de Modelo (Model Switching)** | Média | ✅ Concluído | Header opcional `X-LLM-Provider` ou campo `llm_provider` no payload para alternar modelos em tempo de execução sem alterar `.env` |
 | E4-07 | **Autenticação de Borda via API Key** | Média | ✅ Concluído | `X-API-Key` nos endpoints operacionais do FastAPI e integração no nó HTTP do n8n (ADR-006) |
@@ -282,11 +282,13 @@ X-API-Key: string (obrigatório)
 **Response 200**
 ```json
 {
-  "status": "success",
+  "status": "feedback_recorded",
   "ticket_id": "string",
-  "feedback_recorded": true
+  "updated_at": "2026-10-07T15:25:56.214803Z"
 }
 ```
+
+> O feedback é aplicado à classificação **mais recente** do `ticket_id`. `correct_category`, se informada, deve existir na taxonomia (`config/categorias.yml`).
 
 **Erros**
 | Código | Motivo |
@@ -549,6 +551,7 @@ MAX_UPLOAD_SIZE_MB=10
 | 18/09/2026 | 1.6.0 | Adição formal de ADRs de Arquitetura: ADR-005 (Ciclo de Vida, Versionamento e Auditoria Temporal de Embeddings no RAG via Soft Invalidation com `is_active`), ADR-006 (Autenticação de Borda e Segurança de APIs via `X-API-Key`) e ADR-007 (Estratégia Híbrida de Deploy Cloud AWS com Custo Zero/Mínimo no Free Tier para Etapa 5). |
 | 18/09/2026 | 1.7.0 | Adição do Backlog da Etapa 4.1 (Excelência LLMOps): Endpoint de feedback humano (Active Learning), Evals automatizadas com pacing para respeitar rate limits (Groq TPM) e Model Switching dinâmico via headers/payload sem alteração de .env. |
 | 07/10/2026 | 1.7.1 | Atualização de status da Etapa 4.1 (E4-03, E4-06 e E4-07 concluídos). Inclusão da matriz de Hardening de Segurança (Seção 7): mitigações imediatas de código (timing attack e path traversal) e backlog de produção/nuvem para Etapa 5. |
+| 07/10/2026 | 1.7.2 | E4-04 concluído: `POST /feedback` com score `user_feedback` no Langfuse (trace ID determinístico = `ticket_logs.id`), score `llm_confidence` por classificação, `LANGFUSE_HOST` apontando para o serviço Docker e README com seção de Observabilidade. |
 
 ---
 
