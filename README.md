@@ -1,165 +1,140 @@
-# 🤖 Help Desk IA
+# 🎧 Help Desk IA
 
-MVP de um agente de IA para triagem automática de chamados de suporte (help desk), com classificação de urgência e categoria, base de conhecimento consultável via RAG e resolução automática de casos simples.
+Agente de IA que classifica chamados de suporte de TI (categoria hierárquica, urgência e ação sugerida), consulta uma base de conhecimento (RAG) e se integra ao n8n. Projeto de estudo de **Agentes de IA + MLOps/LLMOps**.
 
-> Status: em desenvolvimento — veja [Onde o projeto está](#-onde-o-projeto-está) abaixo.
+> Especificação completa: [`spec_helpdesk_ia.md`](spec_helpdesk_ia.md)
 
-## O que é
+## Stack
 
-O agente recebe um chamado de suporte (texto), classifica a **urgência** e a **categoria** (em uma taxonomia hierárquica configurável), consulta uma base de conhecimento interna (runbooks e histórico de chamados resolvidos) via **RAG**, e decide entre:
-
-- resolver o caso automaticamente e registrar o log, ou
-- escalar para um humano, com sugestão de ação.
-
-Tudo isso com observabilidade de custo, latência e taxa de acerto por requisição.
-
-### Problema que resolve
-
-Chamados repetitivos consomem tempo do time de infraestrutura. Muitas soluções já existem em runbooks e no histórico de chamados, mas ficam espalhadas em arquivos e não são reaproveitadas. O agente centraliza esse conhecimento e o aplica automaticamente.
-
-### O que não é
-
-- Não é um chatbot de atendimento ao cliente.
-- Não substitui analistas humanos em chamados complexos.
-- Não treina modelos proprietários — usa LLMs via API (Gemini, Groq ou Ollama).
-
-## Arquitetura
-
-```
-[Fonte do chamado]
-  Email / Webhook / n8n
-        │
-        ▼
-[Orquestrador — n8n]
-  Recebe, formata e roteia
-        │
-        ▼
-[Agente Python — FastAPI]
-  Classifica + consulta RAG + decide ação
-        │
-   ┌────┴────┐
-   ▼         ▼
-[Qdrant]  [LLM API]
-Vector DB  Gemini / Groq / Ollama
-        │
-        ▼
-[LangFuse]
-  Observabilidade e custo
-        │
-        ▼
-[Ação]
-  Resolver automaticamente OU notificar humano
-```
-
-| Serviço | Responsabilidade | Onde roda |
-|---|---|---|
-| FastAPI | API do agente | Docker |
-| Qdrant | Banco vetorial para RAG | Docker |
-| n8n | Orquestração de fluxos | Docker |
-| PostgreSQL | Metadados e logs de chamados | Docker |
-| LangFuse | Observabilidade de custo/latência do LLM | Docker |
-
-Principais decisões técnicas: LLM e provider de embeddings configuráveis por variável de ambiente (Gemini em produção, Groq em dev, Ollama offline), taxonomia de categorias hierárquica (`AREA/SUBAREA/ACAO`) definida em YAML, e RAG com particionamento de documentos preservando a estrutura de seções (Markdown) com fallback para split por caracteres.
+| Camada | Tecnologia |
+|---|---|
+| API | FastAPI + Pydantic v2 |
+| LLM | LangChain (Groq / Gemini / Ollama) com troca dinâmica por requisição |
+| RAG | Qdrant (embeddings versionados, soft invalidation) |
+| Persistência | PostgreSQL + SQLAlchemy 2.0 (`ticket_logs`) |
+| Observabilidade | Langfuse v2.36 (self-hosted) |
+| Orquestração | n8n |
 
 ## Como rodar
 
-### Pré-requisitos
+```bash
+cp .env.example .env          # preencha as chaves (LLM, Langfuse, API_AUTH_KEY)
+docker compose up -d --build  # agent:8000 | langfuse:3000 | n8n:5678 | qdrant:6333 | db:5432
+```
 
-- Docker e Docker Compose
-- Uma chave de API de LLM (Gemini ou Groq) — ou Ollama rodando localmente para uso 100% offline
-
-### Passo a passo
-
-1. Clone o repositório:
-   ```bash
-   git clone https://github.com/Brunoobert/helpdesk-ia.git
-   cd helpdesk-ia
-   ```
-
-2. Copie o arquivo de variáveis de ambiente e preencha suas chaves:
-   ```bash
-   cp .env.example .env
-   ```
-   Principais variáveis a configurar:
-   - `LLM_PROVIDER` — `gemini`, `groq` ou `ollama`
-   - `GEMINI_API_KEY` / `GROQ_API_KEY` — conforme o provider escolhido
-   - `EMBEDDING_PROVIDER` — provider usado para gerar embeddings do RAG
-
-3. Suba os serviços:
-   ```bash
-   docker compose up -d
-   ```
-   Isso inicializa a API do agente, o Qdrant (banco vetorial), o n8n (orquestração), o PostgreSQL (logs) e o LangFuse (observabilidade).
-
-4. Verifique se está tudo no ar:
-   ```bash
-   curl http://localhost:8000/health
-   ```
-
-### Portas dos serviços
-
-| Serviço | Porta |
-|---|---|
-| API (FastAPI) | `8000` |
-| Qdrant | `6333` |
-| n8n | `5678` |
-| PostgreSQL | `5432` |
-| LangFuse | `3000` |
-
-### Rodando os testes
+Testes unitários (sem consumir cota do LLM):
 
 ```bash
-pytest
+pytest tests/ -v -m "not integration"
 ```
 
-## Endpoints principais
+## Endpoints
 
-- `POST /classify` — recebe o texto de um chamado e retorna categoria, urgência, ação sugerida e se pode ser auto-resolvido.
-- `POST /ingest` — indexa um documento (PDF/TXT) na base de conhecimento vetorial.
-- `GET /health` — verifica a saúde dos serviços dependentes (Qdrant, LLM, LangFuse, banco).
+Todos os endpoints operacionais exigem o header `X-API-Key` (ADR-006). `GET /health` é público.
 
-Contratos completos de request/response estão documentados em [`spec_helpdesk_ia.md`](./spec_helpdesk_ia.md).
+| Método | Rota | Descrição |
+|---|---|---|
+| `POST` | `/classify` | Classifica um chamado (headers opcionais `X-LLM-Provider` / `X-LLM-Model`) |
+| `POST` | `/ingest` | Ingere `.pdf`, `.md` ou `.txt` na base de conhecimento |
+| `POST` | `/feedback` | Feedback humano: a classificação estava correta? |
+| `GET` | `/health` | Status de Qdrant, LLM, Langfuse e banco |
 
-## Onde o projeto está
+---
 
-O desenvolvimento é guiado por etapas, detalhadas na spec técnica ([`spec_helpdesk_ia.md`](./spec_helpdesk_ia.md)):
+## 📊 Observabilidade e Feedback Humano (E4-04)
 
-- ✅ **Etapa 2 — RAG e taxonomia:** concluída. RAG com Qdrant funcionando; taxonomia de categorias hierárquica e configurável via YAML.
-- ✅ **Etapa 3 — Orquestração com n8n:** concluída. Fluxo webhook → `/classify` → decisão automática (mock) ou alerta para humano.
-- ⏳ **Etapa 4 — Observabilidade e persistência:** em andamento. Falta persistir o histórico de chamados (`TicketLog`) no PostgreSQL e ligar os traces no LangFuse.
+### O ciclo completo
 
-Fora do escopo por enquanto: integração real com Active Directory, interface web para o usuário final, autenticação de usuários e suporte multi-idioma.
+```mermaid
+sequenceDiagram
+    participant Op as Operador / n8n
+    participant API as FastAPI
+    participant DB as PostgreSQL
+    participant LF as Langfuse
 
-## Estrutura do repositório
-
-```
-app/            # Código da API (FastAPI) — classificação, RAG, prompts
-config/         # Configuração da taxonomia de categorias (categorias.yml)
-docs/           # Base de conhecimento (runbooks, documentos sintéticos)
-n8n/flows/      # Fluxos de orquestração do n8n
-scripts/        # Scripts auxiliares
-tests/          # Testes automatizados (pytest)
-```
-
-## Variáveis de ambiente
-
-Veja o arquivo [`.env.example`](./.env.example) para a lista completa. As principais são:
-
-```env
-LLM_PROVIDER=groq              # gemini | groq | ollama
-EMBEDDING_PROVIDER=google      # google | ollama
-
-GEMINI_API_KEY=
-GROQ_API_KEY=
-OLLAMA_BASE_URL=http://localhost:11434
-
-QDRANT_HOST=localhost
-QDRANT_PORT=6333
-
-DATABASE_URL=postgresql://user:pass@localhost:5432/helpdesk
+    Op->>API: POST /classify
+    API->>LF: trace (id = UUID gerado) + generation do LLM + score llm_confidence
+    API->>DB: INSERT ticket_logs (id = mesmo UUID)
+    API-->>Op: categoria, urgência, ação
+    Op->>API: POST /feedback {ticket_id, correct}
+    API->>DB: UPDATE correct_classification
+    API->>LF: score user_feedback (1.0 / 0.0) no trace = ticket_logs.id
+    API-->>Op: feedback_recorded
 ```
 
-## Segurança
+**A ideia central:** o ID da linha em `ticket_logs` é **o mesmo ID do trace no Langfuse**. É essa "ponte" que permite, dias depois, anexar o veredito humano exatamente à execução do LLM que gerou a classificação.
 
-- Chaves de API ficam apenas em `.env`, nunca versionadas (arquivo no `.gitignore`).
-- Em produção (AWS), os segredos vão para o AWS Secrets Manager e os serviços internos ficam em subnet privada.
+### Exemplo de feedback
+
+```bash
+curl -X POST http://localhost:8000/feedback \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_AUTH_KEY" \
+  -d '{
+        "ticket_id": "TKT-001",
+        "correct": false,
+        "correct_category": "INFRAESTRUTURA/VPN/CONFIGURAR",
+        "notes": "Era configuração inicial, não erro de conexão"
+      }'
+```
+
+```json
+{ "status": "feedback_recorded", "ticket_id": "TKT-001", "updated_at": "2026-10-07T15:25:56.214803Z" }
+```
+
+| Código | Motivo |
+|---|---|
+| 401 | `X-API-Key` ausente ou inválida |
+| 404 | `ticket_id` não existe em `ticket_logs` |
+| 422 | Payload inválido (ou `correct_category` fora da taxonomia) |
+
+### Métricas no dashboard
+
+| Métrica | Onde vem | Onde ver no Langfuse |
+|---|---|---|
+| **Latência** | Duração do trace / generation do LLM | Dashboard → *Latency percentiles* (p50/p90/p95) |
+| **Custo** | Tokens da generation × preço do modelo | Dashboard → *Model costs* |
+| **Taxa de acerto** | Média do score `user_feedback` (1 = acerto, 0 = erro) | Dashboard → *Scores* / aba **Scores** |
+| Confiança do LLM | Score `llm_confidence` | Dashboard → *Scores* |
+
+> [!NOTE]
+> **Custo zerado?** O Langfuse só calcula custo para modelos que ele conhece. Para modelos da Groq (ex.: `qwen/...`), cadastre o preço em **Settings → Models → Add model definition** (regex do nome do modelo + preço por token de input/output). A partir daí, os novos traces passam a mostrar custo.
+
+### Popular o dashboard
+
+```bash
+python scripts/simulate_feedback.py   # 3 chamados + feedbacks (2 positivos, 1 negativo)
+```
+
+Depois abra **http://localhost:3000** → projeto → **Dashboard** (e as abas **Traces** e **Scores** para detalhes).
+
+### Print do dashboard
+
+<!-- Substitua pelo print real: salve a imagem em assets/langfuse_dashboard.png -->
+![Dashboard Langfuse — latência, custo e taxa de acerto](assets/langfuse_dashboard.png)
+
+### Taxa de acerto via SQL (fonte da verdade)
+
+```sql
+SELECT
+  COUNT(*) FILTER (WHERE correct_classification IS NOT NULL)          AS avaliados,
+  ROUND(AVG(correct_classification::int) * 100, 1)                    AS taxa_acerto_pct
+FROM ticket_logs;
+```
+
+---
+
+## 🧪 Avaliação Contínua — Golden Dataset & Evals (E4-05)
+
+O script `evals/run_evals.py` executa os 20 casos de `tests/golden_dataset.json` contra `POST /classify` com **pacing** (`--delay`) e **retry com backoff** para respeitar limites de TPM/RPM:
+
+```bash
+# Baseline com o provider/modelo padrão do .env
+python -m evals.run_evals --delay 4
+
+# Comparar outro modelo usando Model Switching (E4-06)
+python -m evals.run_evals --provider groq --model llama-3.1-8b-instant --delay 4
+
+# Gate para CI/CD (falha se acurácia de categoria < 80%)
+python -m evals.run_evals --min-category-accuracy 0.80
+```

@@ -39,4 +39,28 @@ class ClassificationResult(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
-    services: dict
+    services: dict
+
+
+class FeedbackInput(BaseModel):
+    """E4-04 — Feedback humano sobre uma classificação (Active Learning)."""
+    ticket_id: str = Field(min_length=1, max_length=100)
+    correct: bool
+    correct_category: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("correct_category")
+    @classmethod
+    def check_correct_category(cls, v: Optional[str]) -> Optional[str]:
+        # Se o operador informar a categoria certa, ela precisa existir na taxonomia.
+        # Isso mantém o dado "limpo" para um futuro re-treino / golden dataset.
+        if v is not None and v not in VALID_CATEGORIES:
+            raise ValueError(f"Categoria inválida. Valores esperados: {', '.join(sorted(VALID_CATEGORIES))}")
+        return v
+
+
+class FeedbackResponse(BaseModel):
+    status: Literal["feedback_recorded"] = "feedback_recorded"
+    ticket_id: str
+    updated_at: datetime
+

@@ -1,17 +1,19 @@
 import json
+import math
 import os
 import re
 import time
+import uuid
 from typing import Any, Optional
 
 from dotenv import load_dotenv
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from app.observability import CONFIDENCE_SCORE_NAME, get_langfuse
 from app.prompts import CLASSIFY_SYSTEM_PROMPT
 from app.schemas import ClassificationResult, TicketInput
 from sqlalchemy.orm import Session
-from langfuse.callback import CallbackHandler
 
 load_dotenv()
 
@@ -22,17 +24,38 @@ class LLMUnavailableError(Exception):
     """Raised when the LLM API is unavailable or times out."""
 
 
-def _get_langfuse_handler() -> CallbackHandler | None:
-    """Retorna o handler do Langfuse se as credenciais estiverem no ambiente."""
-    public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
-    secret_key = os.getenv("LANGFUSE_SECRET_KEY")
-    if public_key and secret_key:
-        return CallbackHandler(
-            public_key=public_key,
-            secret_key=secret_key,
-            host=os.getenv("LANGFUSE_HOST", "http://localhost:3000"),
+def _start_langfuse_trace(trace_id: str, ticket: TicketInput):
+    """
+    E4-04 — Cria o trace no Langfuse com um ID CONHECIDO por nós.
+
+    Antes, o CallbackHandler gerava um trace_id aleatório e nunca sabíamos qual era.
+    Sem o ID, é impossível anexar o feedback humano (score) depois.
+    Agora usamos o mesmo UUID da linha em `ticket_logs.id`, criando a ponte:
+        ticket_logs.id  ==  Langfuse trace.id
+
+    Retorna (trace, callbacks) — ambos None se o Langfuse estiver desativado.
+    """
+    client = get_langfuse()
+    if client is None:
+        return None, None
+    try:
+        trace = client.trace(
+            id=trace_id,
+            name="classify_ticket",
+            input={"ticket_id": ticket.ticket_id, "text": ticket.text, "source": ticket.source},
+            metadata={
+                "ticket_id": ticket.ticket_id,
+                "llm_provider": ticket.llm_provider or os.getenv("LLM_PROVIDER", "gemini"),
+                "llm_model": ticket.llm_model or "default",
+            },
+            tags=["classify", ticket.source],
         )
-    return None
+        # O handler LangChain "pendura" a chamada do LLM (generation) dentro deste trace,
+        # trazendo tokens, modelo e latência do LLM automaticamente.
+        return trace, [trace.get_langchain_handler()]
+    except Exception as e:
+        print(f"Aviso: Falha ao criar trace no Langfuse: {e}")
+        return None, None
 
 
 def _build_llm(provider: str, model: Optional[str] = None) -> BaseChatModel:
@@ -161,7 +184,7 @@ def _clean_json_text(text: str) -> str:
 
 
 def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationResult:
-    start = time.time()
+    start = time.perf_counter()  # relógio monotônico de alta resolução (ideal p/ medir latência)
 
     rag_context = ""
     rag_used = False
@@ -188,17 +211,18 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
     # cria um LLM descártável. Caso contrário, usa o singleton do .env.
     llm = _resolve_llm(provider=ticket.llm_provider, model=ticket.llm_model)
 
-    # 3. Configura handler opcional do Langfuse
-    handler = _get_langfuse_handler()
-    callbacks = [handler] if handler else None
+    # 3. Cria o trace do Langfuse com ID = futuro ticket_logs.id (ponte para o feedback)
+    log_id = str(uuid.uuid4())
+    trace, callbacks = _start_langfuse_trace(log_id, ticket)
 
     # 4. Envia para o LLM classificar
     try:
         raw_text, tokens_used = _invoke_llm(llm, ticket.text, context=rag_context, callbacks=callbacks)
     except Exception as exc:
+        print(f"Erro ao invocar LLM ({type(exc).__name__}): {exc}")
         raise LLMUnavailableError("LLM API indisponivel") from exc
 
-    elapsed_ms = int((time.time() - start) * 1000)
+    elapsed_ms = math.ceil((time.perf_counter() - start) * 1000)
     print(f"DEBUG: Raw LLM response: {repr(raw_text)}")
     cleaned_text = _clean_json_text(raw_text)
     
@@ -232,6 +256,7 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
         try:
             from app.models import TicketLogModel
             log = TicketLogModel(
+                id=log_id,  # mesmo ID do trace no Langfuse
                 ticket_id=ticket.ticket_id,
                 input_text=ticket.text,
                 category=category,
@@ -249,7 +274,7 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
             print(f"Aviso: Erro ao persistir ticket no banco de dados: {db_err}")
             db.rollback()
 
-    return ClassificationResult(
+    result = ClassificationResult(
         ticket_id=ticket.ticket_id,
         category=category,
         urgency=urgency,
@@ -259,3 +284,24 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
         rag_context_used=rag_used,
         processing_ms=elapsed_ms,
     )
+
+    # 5. Fecha o trace com a saída e registra a confiança do LLM como score
+    if trace is not None:
+        try:
+            trace.update(
+                output=result.model_dump(),
+                metadata={
+                    "ticket_id": ticket.ticket_id,
+                    "category": category,
+                    "urgency": urgency,
+                    "auto_resolved": auto_resolve,
+                    "rag_context_used": rag_used,
+                    "tokens_used": tokens_used,
+                    "processing_ms": elapsed_ms,
+                },
+            )
+            trace.score(name=CONFIDENCE_SCORE_NAME, value=confidence)
+        except Exception as e:
+            print(f"Aviso: Falha ao atualizar trace no Langfuse: {e}")
+
+    return result

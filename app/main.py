@@ -11,12 +11,23 @@ from app.database import Base, engine, get_db
 from app.models import TicketLogModel  # noqa: F401 – registra o modelo no Base.metadata
 from sqlalchemy.orm import Session
 
+from app.auth import verify_api_key
 from app.classifier import LLMUnavailableError, classify_ticket
-from app.schemas import ClassificationResult, HealthResponse, TicketInput
+from app.feedback import TicketNotFoundError, record_feedback
+from app.observability import flush_langfuse
+from app.schemas import (
+    ClassificationResult,
+    FeedbackInput,
+    FeedbackResponse,
+    HealthResponse,
+    TicketInput,
+)
 
 load_dotenv()
 
 app = FastAPI(title="Help Desk IA")
+
+MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10MB (ADR-006 / Spec)
 
 
 @app.on_event("startup")
@@ -25,10 +36,18 @@ def on_startup():
     Base.metadata.create_all(bind=engine)
 
 
+@app.on_event("shutdown")
+def on_shutdown():
+    # O SDK do Langfuse envia eventos em lote numa thread de background.
+    # Sem o flush, traces/scores ainda na fila seriam perdidos ao derrubar a API.
+    flush_langfuse()
+
+
 @app.post("/classify", response_model=ClassificationResult)
 def classify(
     ticket: TicketInput,
     db: Session = Depends(get_db),
+    _api_key: str = Depends(verify_api_key),
     x_llm_provider: Optional[str] = Header(default=None, alias="X-LLM-Provider"),
     x_llm_model: Optional[str] = Header(default=None, alias="X-LLM-Model"),
 ) -> ClassificationResult:
@@ -58,30 +77,70 @@ def classify(
         raise HTTPException(status_code=500, detail=f"Erro interno: {str(e)}")
 
 
+@app.post("/feedback", response_model=FeedbackResponse)
+def feedback(
+    payload: FeedbackInput,
+    db: Session = Depends(get_db),
+    _api_key: str = Depends(verify_api_key),
+) -> FeedbackResponse:
+    """
+    E4-04 — Feedback humano (Active Learning).
+
+    Marca se a classificação do agente estava correta. Atualiza
+    `ticket_logs.correct_classification` e envia o score `user_feedback`
+    (1.0 = acerto, 0.0 = erro) ao trace correspondente no Langfuse.
+    """
+    try:
+        updated_at = record_feedback(payload, db)
+    except TicketNotFoundError:
+        raise HTTPException(status_code=404, detail=f"Ticket '{payload.ticket_id}' não encontrado.")
+    return FeedbackResponse(ticket_id=payload.ticket_id, updated_at=updated_at)
+
+
 @app.post("/ingest")
-async def ingest(file: UploadFile = File(...)):
-    if not (file.filename.lower().endswith(".pdf") or file.filename.lower().endswith(".md") or file.filename.lower().endswith(".txt")):
-        raise HTTPException(status_code=400, detail="Formato não suportado. Envie .pdf, .md ou .txt.")
-    
+async def ingest(file: UploadFile = File(...), _api_key: str = Depends(verify_api_key)):
+    # Sanitizacao contra Path Traversal (pega apenas o nome base)
+    filename = os.path.basename(file.filename or "")
+    if not filename:
+        raise HTTPException(status_code=400, detail="Nome de arquivo invalido.")
+
+    if not (filename.lower().endswith(".pdf") or filename.lower().endswith(".md") or filename.lower().endswith(".txt")):
+        raise HTTPException(status_code=415, detail="Formato nao suportado. Envie .pdf, .md ou .txt.")
+
     temp_dir = Path("temp_docs")
     temp_dir.mkdir(exist_ok=True)
-    file_path = temp_dir / file.filename
-    
+    file_path = temp_dir / filename
+
+    file_too_large = False
     try:
-        # Salva o arquivo temporariamente
+        # Salva o arquivo em blocos validando tamanho maximo de 10MB
+        total_size = 0
         with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-            
-        # Chama a função do RAG para ingerir o documento
+            while chunk := file.file.read(1024 * 1024):  # 1MB por bloco
+                total_size += len(chunk)
+                if total_size > MAX_FILE_SIZE_BYTES:
+                    file_too_large = True
+                    break
+                buffer.write(chunk)
+
+        # Garante que o arquivo no disco foi fechado antes de lancar a excecao
+        if file_too_large:
+            raise HTTPException(status_code=413, detail="Arquivo maior que 10MB.")
+
+        # Chama a funcao do RAG para ingerir o documento
         ingest_document(str(file_path))
-        
-        return {"message": f"Arquivo '{file.filename}' processado e salvo na base de conhecimento com sucesso."}
+
+        return {"message": f"Arquivo '{filename}' processado e salvo na base de conhecimento com sucesso."}
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erro durante a ingestão: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Erro durante a ingestao: {str(e)}")
     finally:
-        # Limpa o arquivo temporário
         if file_path.exists():
-            file_path.unlink()
+            try:
+                file_path.unlink()
+            except Exception:
+                pass
 
 
 def _llm_api_status() -> str:

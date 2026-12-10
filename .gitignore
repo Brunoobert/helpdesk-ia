@@ -23,3 +23,8 @@ data/
 .qdrant/
 
 .vscode/
+temp_docs/
+
+.agents/
+evals/results/
+
