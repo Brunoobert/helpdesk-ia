@@ -1,8 +1,8 @@
 # 📋 Spec — Help Desk IA com RAG, n8n e AWS
 
-> **Versão:** 1.7.2
-> **Status:** Etapa 4 Concluída | Em Andamento: Etapa 4.1 (E4-03, E4-04, E4-06, E4-07 Concluídos)
-> **Última atualização:** 07/10/2026
+> **Versão:** 1.7.3
+> **Status:** Etapa 4 e Etapa 4.1 Concluídas (E4-03 a E4-07 Concluídos)
+> **Última atualização:** 10/12/2026
 
 ---
 
@@ -166,7 +166,7 @@ Tarefas planejadas para a segunda etapa (RAG + base de conhecimento). **Não imp
 |---|---|---|---|---|
 | E4-03 | **Versionamento & Auditoria Temporal no RAG** | Alta | ✅ Concluído | `app/rag.py`: chunks com `is_active`, `version` e `created_at`. Pré-filtro no Qdrant HNSW (ADR-005) |
 | E4-04 | **Feedback Humano (Active Learning)** | Média | ✅ Concluído | `POST /feedback`: atualiza `correct_classification` no PostgreSQL e registra score `user_feedback` (1.0/0.0) no trace do Langfuse (`ticket_logs.id == trace.id`) |
-| E4-05 | **Golden Dataset & Evals com Pacing de Rate Limit** | Alta | ⏳ Pendente | `tests/golden_dataset.json` (20 casos) e `evals/run_evals.py` com delay entre chamadas para respeitar cotas TPM/RPM da Groq |
+| E4-05 | **Golden Dataset & Evals com Pacing de Rate Limit** | Alta | ✅ Concluído | `tests/golden_dataset.json` (20 casos), `evals/run_evals.py` com pacing, retry/backoff, guardrail de vazamento admin e testes em `tests/test_evals.py` |
 | E4-06 | **Troca Dinâmica de Modelo (Model Switching)** | Média | ✅ Concluído | Header opcional `X-LLM-Provider` ou campo `llm_provider` no payload para alternar modelos em tempo de execução sem alterar `.env` |
 | E4-07 | **Autenticação de Borda via API Key** | Média | ✅ Concluído | `X-API-Key` nos endpoints operacionais do FastAPI e integração no nó HTTP do n8n (ADR-006) |
 
@@ -552,6 +552,7 @@ MAX_UPLOAD_SIZE_MB=10
 | 18/09/2026 | 1.7.0 | Adição do Backlog da Etapa 4.1 (Excelência LLMOps): Endpoint de feedback humano (Active Learning), Evals automatizadas com pacing para respeitar rate limits (Groq TPM) e Model Switching dinâmico via headers/payload sem alteração de .env. |
 | 07/10/2026 | 1.7.1 | Atualização de status da Etapa 4.1 (E4-03, E4-06 e E4-07 concluídos). Inclusão da matriz de Hardening de Segurança (Seção 7): mitigações imediatas de código (timing attack e path traversal) e backlog de produção/nuvem para Etapa 5. |
 | 07/10/2026 | 1.7.2 | E4-04 concluído: `POST /feedback` com score `user_feedback` no Langfuse (trace ID determinístico = `ticket_logs.id`), score `llm_confidence` por classificação, `LANGFUSE_HOST` apontando para o serviço Docker e README com seção de Observabilidade. |
+| 10/12/2026 | 1.7.3 | E4-05 concluído: `tests/golden_dataset.json` (20 casos), `evals/run_evals.py` com pacing/backoff, detecção de vazamento admin e suporte a Model Switching, além de testes unitários em `tests/test_evals.py`. |
 
 ---
 

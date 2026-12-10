@@ -121,3 +121,20 @@ SELECT
   ROUND(AVG(correct_classification::int) * 100, 1)                    AS taxa_acerto_pct
 FROM ticket_logs;
 ```
+
+---
+
+## 🧪 Avaliação Contínua — Golden Dataset & Evals (E4-05)
+
+O script `evals/run_evals.py` executa os 20 casos de `tests/golden_dataset.json` contra `POST /classify` com **pacing** (`--delay`) e **retry com backoff** para respeitar limites de TPM/RPM:
+
+```bash
+# Baseline com o provider/modelo padrão do .env
+python -m evals.run_evals --delay 4
+
+# Comparar outro modelo usando Model Switching (E4-06)
+python -m evals.run_evals --provider groq --model llama-3.1-8b-instant --delay 4
+
+# Gate para CI/CD (falha se acurácia de categoria < 80%)
+python -m evals.run_evals --min-category-accuracy 0.80
+```

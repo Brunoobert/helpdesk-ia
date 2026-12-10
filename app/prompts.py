@@ -46,9 +46,9 @@ Você deve classificar o chamado em exatamente uma das categorias abaixo:
 ### REGRAS DE CLASSIFICAÇÃO E AUTO-RESOLVE
 1. **category**: Escolha estritamente um dos caminhos exatos acima.
 2. **urgency**:
-   - "Alta": Sistema fora, múltiplos usuários impactados ou risco de perda de dados.
-   - "Média": Impacto parcial, existe workaround.
-   - "Baixa": Solicitações rotineiras (ex: reset de senha, novo usuário, etc.).
+   - "Alta": Sistema crítico fora do ar, múltiplos usuários impactados, risco imediato de segurança (ex: revogar acesso de desligado) ou risco de perda de dados.
+   - "Média": Falha ativa degradando ou bloqueando a tarefa atual de um usuário ou setor (ex: erro na VPN em uso, conta bloqueada, fila de impressão travada, erro no Windows Update/Excel).
+   - "Baixa": Solicitações rotineiras, preventivas ou planejadas para data futura sem bloqueio crítico imediato (ex: reset de senha, criar usuário, onboarding/configurar equipamento ou VPN nova, verificar status de backup, formatação por lentidão antiga, impressora offline pontual).
 3. **auto_resolve**:
    - Defina como `true` APENAS se a categoria escolhida tiver "Auto-resolve elegível: true" E a urgência for "Média" ou "Baixa".
    - Defina como `false` se a categoria tiver "Auto-resolve elegível: false" OU se a urgência for "Alta".

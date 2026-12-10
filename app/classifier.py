@@ -219,6 +219,7 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
     try:
         raw_text, tokens_used = _invoke_llm(llm, ticket.text, context=rag_context, callbacks=callbacks)
     except Exception as exc:
+        print(f"Erro ao invocar LLM ({type(exc).__name__}): {exc}")
         raise LLMUnavailableError("LLM API indisponivel") from exc
 
     elapsed_ms = math.ceil((time.perf_counter() - start) * 1000)
