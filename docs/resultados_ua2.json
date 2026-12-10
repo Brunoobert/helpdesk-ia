@@ -1,0 +1,572 @@
+[
+  {
+    "id": "CT1",
+    "variavel": "1. TicketInput.ticket_id",
+    "classe": "Válida (CE1-V1)",
+    "entrada": "ticket_id=\"TKT-001\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT2",
+    "variavel": "1. TicketInput.ticket_id",
+    "classe": "Válida (VL)",
+    "entrada": "ticket_id=\"A\" (1 char)",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"A\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Verificar ...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT3",
+    "variavel": "1. TicketInput.ticket_id",
+    "classe": "Válida (VL)",
+    "entrada": "ticket_id=\"string de 100 chars\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT4",
+    "variavel": "1. TicketInput.ticket_id",
+    "classe": "Inválida (CE1-I1)",
+    "entrada": "ticket_id=<ausente>",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"missing\", \"loc\": [\"body\", \"ticket_id\"], \"msg\": \"Field required\", \"input\": {\"text\": \"VPN não con...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT5",
+    "variavel": "1. TicketInput.ticket_id",
+    "classe": "Inválida (CE1-I2)",
+    "entrada": "ticket_id=123 (int)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_type\", \"loc\": [\"body\", \"ticket_id\"], \"msg\": \"Input should be a valid string\", \"input\": 1...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT6",
+    "variavel": "1. TicketInput.ticket_id",
+    "classe": "Inválida (CE1-I3 / VL)",
+    "entrada": "ticket_id=\"\" (0 chars)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Verificar c...)",
+    "status": "ERRO",
+    "observacao": "divergência da regra documentada (spec/banco): TicketInput sem Field(min_length=1)"
+  },
+  {
+    "id": "CT7",
+    "variavel": "1. TicketInput.ticket_id",
+    "classe": "Inválida (CE1-I4 / VL)",
+    "entrada": "ticket_id=\"string de 101 chars\"",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"...)",
+    "status": "ERRO",
+    "observacao": "divergência da regra documentada (spec/banco): TicketInput sem max_length=100 (banco usa String(100))"
+  },
+  {
+    "id": "CT8",
+    "variavel": "2. TicketInput.text",
+    "classe": "Válida (CE2-V1)",
+    "entrada": "text=\"VPN não conecta no notebook.\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT9",
+    "variavel": "2. TicketInput.text",
+    "classe": "Válida (VL)",
+    "entrada": "text=\"A\" (1 char)",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT10",
+    "variavel": "2. TicketInput.text",
+    "classe": "Inválida (CE2-I1)",
+    "entrada": "text=<ausente>",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"missing\", \"loc\": [\"body\", \"text\"], \"msg\": \"Field required\", \"input\": {\"ticket_id\": \"TKT-001\", \"...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT11",
+    "variavel": "2. TicketInput.text",
+    "classe": "Inválida (CE2-I2)",
+    "entrada": "text=999 (int)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_type\", \"loc\": [\"body\", \"text\"], \"msg\": \"Input should be a valid string\", \"input\": 999}]})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT12",
+    "variavel": "2. TicketInput.text",
+    "classe": "Inválida (CE2-I3 / VL)",
+    "entrada": "text=\"\" (0 chars)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "ERRO",
+    "observacao": "divergência da regra documentada (spec/banco): TicketInput.text sem min_length=1"
+  },
+  {
+    "id": "CT13",
+    "variavel": "2. TicketInput.text",
+    "classe": "Inválida (CE2-I4)",
+    "entrada": "text=\"   \" (somente espaços)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "ERRO",
+    "observacao": "divergência da regra adotada pelo testador (não consta na spec): schema sem strip/min_length"
+  },
+  {
+    "id": "CT14",
+    "variavel": "3. TicketInput.source",
+    "classe": "Válida (CE3-V1)",
+    "entrada": "source=\"email\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT15",
+    "variavel": "3. TicketInput.source",
+    "classe": "Válida (CE3-V2)",
+    "entrada": "source=\"webhook\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT16",
+    "variavel": "3. TicketInput.source",
+    "classe": "Válida (CE3-V3)",
+    "entrada": "source=\"manual\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT17",
+    "variavel": "3. TicketInput.source",
+    "classe": "Inválida (CE3-I1)",
+    "entrada": "source=\"teams\" (fora do enum)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"literal_error\", \"loc\": [\"body\", \"source\"], \"msg\": \"Input should be 'email', 'webhook' or 'manua...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT18",
+    "variavel": "3. TicketInput.source",
+    "classe": "Inválida (CE3-I2)",
+    "entrada": "source=<ausente>",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"missing\", \"loc\": [\"body\", \"source\"], \"msg\": \"Field required\", \"input\": {\"ticket_id\": \"TKT-001\",...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT19",
+    "variavel": "3. TicketInput.source",
+    "classe": "Inválida (CE3-I3)",
+    "entrada": "source=null",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"literal_error\", \"loc\": [\"body\", \"source\"], \"msg\": \"Input should be 'email', 'webhook' or 'manua...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT20",
+    "variavel": "4. TicketInput.llm_provider",
+    "classe": "Válida (CE4-V1)",
+    "entrada": "llm_provider=<omitido>",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT21",
+    "variavel": "4. TicketInput.llm_provider",
+    "classe": "Válida (CE4-V2)",
+    "entrada": "llm_provider=\"gemini\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT22",
+    "variavel": "4. TicketInput.llm_provider",
+    "classe": "Válida (CE4-V2)",
+    "entrada": "llm_provider=\"groq\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT23",
+    "variavel": "4. TicketInput.llm_provider",
+    "classe": "Válida (CE4-V2)",
+    "entrada": "llm_provider=\"ollama\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT24",
+    "variavel": "4. TicketInput.llm_provider",
+    "classe": "Inválida (CE4-I1)",
+    "entrada": "llm_provider=\"openai\" (não suportado)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 500 ({\"detail\": \"Erro interno: LLM_PROVIDER nao suportado: openai\"})",
+    "status": "ERRO",
+    "observacao": "divergência da regra documentada (spec/banco): exceção ValueError em _build_llm() não convertida em 422"
+  },
+  {
+    "id": "CT25",
+    "variavel": "4. TicketInput.llm_provider",
+    "classe": "Inválida (CE4-I2)",
+    "entrada": "llm_provider=\"\" (string vazia)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "ERRO",
+    "observacao": "divergência da regra adotada pelo testador (comportamento possivelmente intencional: \"\" tratado como não informado, com fallback ao provider padrão do .env)"
+  },
+  {
+    "id": "CT26",
+    "variavel": "4. TicketInput.llm_provider",
+    "classe": "Inválida (CE4-I3)",
+    "entrada": "llm_provider=123 (int)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_type\", \"loc\": [\"body\", \"llm_provider\"], \"msg\": \"Input should be a valid string\", \"input\"...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT27",
+    "variavel": "5. TicketInput.llm_model",
+    "classe": "Válida (CE5-V1)",
+    "entrada": "llm_model=null",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT28",
+    "variavel": "5. TicketInput.llm_model",
+    "classe": "Válida (CE5-V2 / VL)",
+    "entrada": "llm_model=\"gemini-2.5-flash\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT29",
+    "variavel": "5. TicketInput.llm_model",
+    "classe": "Inválida (CE5-I1 / VL)",
+    "entrada": "llm_model=\"\" (0 chars)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "ERRO",
+    "observacao": "divergência da regra adotada pelo testador (não consta na spec): Optional[str] sem min_length=1"
+  },
+  {
+    "id": "CT30",
+    "variavel": "5. TicketInput.llm_model",
+    "classe": "Inválida (CE5-I2)",
+    "entrada": "llm_model=123 (int)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_type\", \"loc\": [\"body\", \"llm_model\"], \"msg\": \"Input should be a valid string\", \"input\": 1...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT31",
+    "variavel": "6. X-API-Key (Header)",
+    "classe": "Válida (CE6-V1)",
+    "entrada": "X-API-Key=\"<chave válida>\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"ticket_id\": \"TKT-001\", \"category\": \"INFRAESTRUTURA/VPN/ERRO_CONEXAO\", \"urgency\": \"Média\", \"suggested_action\": \"Veri...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT32",
+    "variavel": "6. X-API-Key (Header)",
+    "classe": "Inválida (CE6-I1)",
+    "entrada": "X-API-Key=<ausente>",
+    "esperado": "HTTP 401",
+    "obtido": "HTTP 401 ({\"detail\": \"X-API-Key ausente ou invalida.\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT33",
+    "variavel": "6. X-API-Key (Header)",
+    "classe": "Inválida (CE6-I2)",
+    "entrada": "X-API-Key=\"\" (vazio)",
+    "esperado": "HTTP 401",
+    "obtido": "HTTP 401 ({\"detail\": \"X-API-Key ausente ou invalida.\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT34",
+    "variavel": "6. X-API-Key (Header)",
+    "classe": "Inválida (CE6-I3)",
+    "entrada": "X-API-Key=\"chave-incorreta\"",
+    "esperado": "HTTP 401",
+    "obtido": "HTTP 401 ({\"detail\": \"X-API-Key ausente ou invalida.\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT35",
+    "variavel": "7. FeedbackInput.ticket_id",
+    "classe": "Válida (CE7-V1)",
+    "entrada": "ticket_id=\"FB-TKT-001\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:47.929709Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT36",
+    "variavel": "7. FeedbackInput.ticket_id",
+    "classe": "Válida (VL)",
+    "entrada": "ticket_id=\"A\" (1 char)",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"A\", \"updated_at\": \"2026-11-16T00:00:47.956153Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT37",
+    "variavel": "7. FeedbackInput.ticket_id",
+    "classe": "Válida (VL)",
+    "entrada": "ticket_id=\"string de 100 chars\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT38",
+    "variavel": "7. FeedbackInput.ticket_id",
+    "classe": "Inválida (CE7-I1)",
+    "entrada": "ticket_id=<ausente>",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"missing\", \"loc\": [\"body\", \"ticket_id\"], \"msg\": \"Field required\", \"input\": {\"correct\": true}}]})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT39",
+    "variavel": "7. FeedbackInput.ticket_id",
+    "classe": "Inválida (CE7-I2)",
+    "entrada": "ticket_id=123 (int)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_type\", \"loc\": [\"body\", \"ticket_id\"], \"msg\": \"Input should be a valid string\", \"input\": 1...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT40",
+    "variavel": "7. FeedbackInput.ticket_id",
+    "classe": "Inválida (CE7-I3 / VL)",
+    "entrada": "ticket_id=\"\" (0 chars)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_too_short\", \"loc\": [\"body\", \"ticket_id\"], \"msg\": \"String should have at least 1 characte...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT41",
+    "variavel": "7. FeedbackInput.ticket_id",
+    "classe": "Inválida (CE7-I4 / VL)",
+    "entrada": "ticket_id=\"string de 101 chars\"",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_too_long\", \"loc\": [\"body\", \"ticket_id\"], \"msg\": \"String should have at most 100 characte...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT42",
+    "variavel": "8. FeedbackInput.correct",
+    "classe": "Válida (CE8-V1)",
+    "entrada": "correct=true",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.149402Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT43",
+    "variavel": "8. FeedbackInput.correct",
+    "classe": "Válida (CE8-V2)",
+    "entrada": "correct=false",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.198849Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT44",
+    "variavel": "8. FeedbackInput.correct",
+    "classe": "Inválida (CE8-I1)",
+    "entrada": "correct=<ausente>",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"missing\", \"loc\": [\"body\", \"correct\"], \"msg\": \"Field required\", \"input\": {\"ticket_id\": \"FB-TKT-0...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT45",
+    "variavel": "8. FeedbackInput.correct",
+    "classe": "Inválida (CE8-I2)",
+    "entrada": "correct=null",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"bool_type\", \"loc\": [\"body\", \"correct\"], \"msg\": \"Input should be a valid boolean\", \"input\": null}]})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT46",
+    "variavel": "8. FeedbackInput.correct",
+    "classe": "Inválida (CE8-I3)",
+    "entrada": "correct=\"talvez\" (str não booleana)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"bool_parsing\", \"loc\": [\"body\", \"correct\"], \"msg\": \"Input should be a valid boolean, unable to i...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT47",
+    "variavel": "9. FeedbackInput.correct_category",
+    "classe": "Válida (CE9-V1)",
+    "entrada": "correct_category=null",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.287422Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT48",
+    "variavel": "9. FeedbackInput.correct_category",
+    "classe": "Válida (CE9-V2)",
+    "entrada": "correct_category=\"INFRAESTRUTURA/VPN/ERRO_CONEXAO\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.317151Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT49",
+    "variavel": "9. FeedbackInput.correct_category",
+    "classe": "Inválida (CE9-I1)",
+    "entrada": "correct_category=\"REDE/DESCONHECIDA\"",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"value_error\", \"loc\": [\"body\", \"correct_category\"], \"msg\": \"Value error, Categoria inválida. Val...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT50",
+    "variavel": "9. FeedbackInput.correct_category",
+    "classe": "Inválida (CE9-I2)",
+    "entrada": "correct_category=\"\" (string vazia)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"value_error\", \"loc\": [\"body\", \"correct_category\"], \"msg\": \"Value error, Categoria inválida. Val...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT51",
+    "variavel": "9. FeedbackInput.correct_category",
+    "classe": "Inválida (CE9-I3)",
+    "entrada": "correct_category=123 (int)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_type\", \"loc\": [\"body\", \"correct_category\"], \"msg\": \"Input should be a valid string\", \"in...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT52",
+    "variavel": "10. FeedbackInput.notes",
+    "classe": "Válida (CE10-V1)",
+    "entrada": "notes=null",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.416409Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT53",
+    "variavel": "10. FeedbackInput.notes",
+    "classe": "Válida (CE10-V2 / VL)",
+    "entrada": "notes=\"\" (0 chars)",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.444802Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT54",
+    "variavel": "10. FeedbackInput.notes",
+    "classe": "Válida (CE10-V2)",
+    "entrada": "notes=\"Classificação adequada ao contexto.\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.474875Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT55",
+    "variavel": "10. FeedbackInput.notes",
+    "classe": "Válida (VL)",
+    "entrada": "notes=\"string de 2000 chars\"",
+    "esperado": "HTTP 200",
+    "obtido": "HTTP 200 ({\"status\": \"feedback_recorded\", \"ticket_id\": \"FB-TKT-001\", \"updated_at\": \"2026-11-16T00:00:48.501853Z\"})",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT56",
+    "variavel": "10. FeedbackInput.notes",
+    "classe": "Inválida (CE10-I1 / VL)",
+    "entrada": "notes=\"string de 2001 chars\"",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_too_long\", \"loc\": [\"body\", \"notes\"], \"msg\": \"String should have at most 2000 characters\"...)",
+    "status": "OK",
+    "observacao": "-"
+  },
+  {
+    "id": "CT57",
+    "variavel": "10. FeedbackInput.notes",
+    "classe": "Inválida (CE10-I2)",
+    "entrada": "notes=999 (int)",
+    "esperado": "HTTP 422",
+    "obtido": "HTTP 422 ({\"detail\": [{\"type\": \"string_type\", \"loc\": [\"body\", \"notes\"], \"msg\": \"Input should be a valid string\", \"input\": 999}]})",
+    "status": "OK",
+    "observacao": "-"
+  }
+]

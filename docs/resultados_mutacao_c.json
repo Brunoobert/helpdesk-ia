@@ -1,0 +1,210 @@
+{
+  "programa_original": "mutacao_c\\analisa_chamados.c",
+  "compilador": "ziglang cc (zig 0.17.1)",
+  "entradas": {
+    "E1": {
+      "id": "E1",
+      "descricao": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "args": [
+        "30",
+        "10",
+        "20",
+        "70",
+        "0",
+        "80"
+      ]
+    },
+    "E2": {
+      "id": "E2",
+      "descricao": "limite_sla=30, tempos=[10, 60] (valor limite exato 60)",
+      "args": [
+        "30",
+        "10",
+        "60"
+      ]
+    },
+    "E3": {
+      "id": "E3",
+      "descricao": "limite_sla=30, tempos=[45] (valor intermediário 30 < 45 < 60)",
+      "args": [
+        "30",
+        "45"
+      ]
+    }
+  },
+  "mutantes": [
+    {
+      "id": "M1",
+      "arquivo": "m1_relacional.c",
+      "categoria": "2. Mutação Relacional",
+      "operador": ">= substituído por >",
+      "linha": 12,
+      "codigo_original": "if (tempos[i] > limite_sla && tempos[i] >= 60) {",
+      "codigo_mutado": "if (tempos[i] > limite_sla && tempos[i] > 60) {",
+      "impacto_esperado": "Chamado com tempo exatamente igual a 60 deixa de ser contado como crítico."
+    },
+    {
+      "id": "M2",
+      "arquivo": "m2_logica.c",
+      "categoria": "3. Mutação Lógica",
+      "operador": "&& substituído por ||",
+      "linha": 12,
+      "codigo_original": "if (tempos[i] > limite_sla && tempos[i] >= 60) {",
+      "codigo_mutado": "if (tempos[i] > limite_sla || tempos[i] >= 60) {",
+      "impacto_esperado": "Chamado acima de limite_sla, mas menor que 60, é contado indevidamente como crítico."
+    },
+    {
+      "id": "M3",
+      "arquivo": "m3_atribuicao.c",
+      "categoria": "5. Mutação de Atribuição",
+      "operador": "+= substituído por -=",
+      "linha": 15,
+      "codigo_original": "soma_validos += tempos[i];",
+      "codigo_mutado": "soma_validos -= tempos[i];",
+      "impacto_esperado": "Soma dos tempos válidos torna-se negativa (subtrai em vez de somar)."
+    },
+    {
+      "id": "M4",
+      "arquivo": "m4_aritmetica.c",
+      "categoria": "1. Mutação Aritmética",
+      "operador": "+ substituído por -",
+      "linha": 18,
+      "codigo_original": "int pontuacao = soma_validos + (*criticos * 10);",
+      "codigo_mutado": "int pontuacao = soma_validos - (*criticos * 10);",
+      "impacto_esperado": "Penalidade dos críticos é subtraída em vez de somada à pontuação final."
+    },
+    {
+      "id": "M5",
+      "arquivo": "m5_controle_fluxo.c",
+      "categoria": "9. Mutação de Controle de Fluxo",
+      "operador": "continue substituído por break",
+      "linha": 10,
+      "codigo_original": "continue;",
+      "codigo_mutado": "break;",
+      "impacto_esperado": "Interrompe o laço ao encontrar tempo <= 0, ignorando chamados posteriores."
+    },
+    {
+      "id": "M6",
+      "arquivo": "m6_incremento.c",
+      "categoria": "4. Mutação de Incremento/Decremento",
+      "operador": "i++ substituído por i--",
+      "linha": 8,
+      "codigo_original": "for (int i = 0; i < tamanho; i++) {",
+      "codigo_mutado": "for (int i = 0; i < tamanho; i--) {",
+      "impacto_esperado": "Controle do laço decrementa i, causando loop infinito ou falha de acesso à memória."
+    },
+    {
+      "id": "M7",
+      "arquivo": "m7_condicional.c",
+      "categoria": "6. Mutação Condicional",
+      "operador": "Constante 0 alterada para 15",
+      "linha": 9,
+      "codigo_original": "if (tempos[i] <= 0) {",
+      "codigo_mutado": "if (tempos[i] <= 15) {",
+      "impacto_esperado": "Chamados válidos entre 1 e 15 minutos passam a ser ignorados."
+    },
+    {
+      "id": "M8",
+      "arquivo": "m8_loop.c",
+      "categoria": "8. Mutação de Loop",
+      "operador": "Condição de parada i < tamanho alterada para i < tamanho - 1",
+      "linha": 8,
+      "codigo_original": "for (int i = 0; i < tamanho; i++) {",
+      "codigo_mutado": "for (int i = 0; i < tamanho - 1; i++) {",
+      "impacto_esperado": "Último chamado do vetor deixa de ser processado no laço."
+    }
+  ],
+  "rodada_1": [
+    {
+      "mut_id": "M1",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "pontuacao=200 criticos=2",
+      "status": "VIVO"
+    },
+    {
+      "mut_id": "M2",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "pontuacao=200 criticos=2",
+      "status": "VIVO"
+    },
+    {
+      "mut_id": "M3",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "pontuacao=-160 criticos=2",
+      "status": "MORTO"
+    },
+    {
+      "mut_id": "M4",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "pontuacao=160 criticos=2",
+      "status": "MORTO"
+    },
+    {
+      "mut_id": "M5",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "pontuacao=110 criticos=1",
+      "status": "MORTO"
+    },
+    {
+      "mut_id": "M6",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "Erro execução (exit=3)",
+      "status": "MORTO"
+    },
+    {
+      "mut_id": "M7",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "pontuacao=190 criticos=2",
+      "status": "MORTO"
+    },
+    {
+      "mut_id": "M8",
+      "entrada_id": "E1",
+      "entrada": "limite_sla=30, tempos=[10, 20, 70, 0, 80]",
+      "saida_original": "pontuacao=200 criticos=2",
+      "saida_mutante": "pontuacao=110 criticos=1",
+      "status": "MORTO"
+    }
+  ],
+  "rodada_2": [
+    {
+      "mut_id": "M1",
+      "entrada_id": "E2",
+      "entrada": "limite_sla=30, tempos=[10, 60] (valor limite exato 60)",
+      "saida_original": "pontuacao=80 criticos=1",
+      "saida_mutante": "pontuacao=70 criticos=0",
+      "status": "MORTO"
+    },
+    {
+      "mut_id": "M2",
+      "entrada_id": "E3",
+      "entrada": "limite_sla=30, tempos=[45] (valor intermediário 30 < 45 < 60)",
+      "saida_original": "pontuacao=45 criticos=0",
+      "saida_mutante": "pontuacao=55 criticos=1",
+      "status": "MORTO"
+    }
+  ],
+  "resumo": {
+    "total_mutantes": 8,
+    "mortos_rodada_1": 6,
+    "vivos_rodada_1": 2,
+    "escore_rodada_1_pct": 75.0,
+    "mortos_final": 8,
+    "vivos_final": 0,
+    "escore_final_pct": 100.0
+  }
+}

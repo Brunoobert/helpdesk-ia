@@ -1,0 +1,389 @@
+{
+  "total_cts": 6,
+  "ok": 6,
+  "erro": 0,
+  "cobertura": {
+    "todos_nos": {
+      "cobertos": 9,
+      "total": 9,
+      "percentual": 100.0
+    },
+    "todas_arestas": {
+      "cobertos": 11,
+      "total": 11,
+      "percentual": 100.0
+    },
+    "todas_definicoes": {
+      "cobertos": 11,
+      "total": 11,
+      "percentual": 100.0
+    },
+    "todos_usos": {
+      "cobertos": 21,
+      "total": 21,
+      "percentual": 100.0
+    }
+  },
+  "elementos_requeridos": [
+    {
+      "id": "DU1",
+      "tipo": "c-uso",
+      "assoc": "(1, 3, text)",
+      "variavel": "text",
+      "def_node": 1,
+      "use": 3
+    },
+    {
+      "id": "DU2",
+      "tipo": "c-uso",
+      "assoc": "(1, 6, text)",
+      "variavel": "text",
+      "def_node": 1,
+      "use": 6
+    },
+    {
+      "id": "DU3",
+      "tipo": "p-uso",
+      "assoc": "(1, (2, 3), is_markdown)",
+      "variavel": "is_markdown",
+      "def_node": 1,
+      "use": [
+        2,
+        3
+      ]
+    },
+    {
+      "id": "DU4",
+      "tipo": "p-uso",
+      "assoc": "(1, (2, 6), is_markdown)",
+      "variavel": "is_markdown",
+      "def_node": 1,
+      "use": [
+        2,
+        6
+      ]
+    },
+    {
+      "id": "DU5",
+      "tipo": "c-uso",
+      "assoc": "(1, 3, chunk_size)",
+      "variavel": "chunk_size",
+      "def_node": 1,
+      "use": 3
+    },
+    {
+      "id": "DU6",
+      "tipo": "c-uso",
+      "assoc": "(1, 6, chunk_size)",
+      "variavel": "chunk_size",
+      "def_node": 1,
+      "use": 6
+    },
+    {
+      "id": "DU7",
+      "tipo": "c-uso",
+      "assoc": "(1, 3, overlap)",
+      "variavel": "overlap",
+      "def_node": 1,
+      "use": 3
+    },
+    {
+      "id": "DU8",
+      "tipo": "c-uso",
+      "assoc": "(1, 6, overlap)",
+      "variavel": "overlap",
+      "def_node": 1,
+      "use": 6
+    },
+    {
+      "id": "DU9",
+      "tipo": "c-uso",
+      "assoc": "(1, 5, result)",
+      "variavel": "result",
+      "def_node": 1,
+      "use": 5
+    },
+    {
+      "id": "DU10",
+      "tipo": "c-uso",
+      "assoc": "(1, 8, result)",
+      "variavel": "result",
+      "def_node": 1,
+      "use": 8
+    },
+    {
+      "id": "DU11",
+      "tipo": "c-uso",
+      "assoc": "(1, 9, result)",
+      "variavel": "result",
+      "def_node": 1,
+      "use": 9
+    },
+    {
+      "id": "DU12",
+      "tipo": "c-uso",
+      "assoc": "(5, 5, result)",
+      "variavel": "result",
+      "def_node": 5,
+      "use": 5
+    },
+    {
+      "id": "DU13",
+      "tipo": "c-uso",
+      "assoc": "(5, 9, result)",
+      "variavel": "result",
+      "def_node": 5,
+      "use": 9
+    },
+    {
+      "id": "DU14",
+      "tipo": "c-uso",
+      "assoc": "(8, 8, result)",
+      "variavel": "result",
+      "def_node": 8,
+      "use": 8
+    },
+    {
+      "id": "DU15",
+      "tipo": "c-uso",
+      "assoc": "(8, 9, result)",
+      "variavel": "result",
+      "def_node": 8,
+      "use": 9
+    },
+    {
+      "id": "DU16",
+      "tipo": "p-uso",
+      "assoc": "(3, (4, 5), chunks_finais)",
+      "variavel": "chunks_finais",
+      "def_node": 3,
+      "use": [
+        4,
+        5
+      ]
+    },
+    {
+      "id": "DU17",
+      "tipo": "p-uso",
+      "assoc": "(3, (4, 9), chunks_finais)",
+      "variavel": "chunks_finais",
+      "def_node": 3,
+      "use": [
+        4,
+        9
+      ]
+    },
+    {
+      "id": "DU18",
+      "tipo": "p-uso",
+      "assoc": "(6, (7, 8), str_chunks)",
+      "variavel": "str_chunks",
+      "def_node": 6,
+      "use": [
+        7,
+        8
+      ]
+    },
+    {
+      "id": "DU19",
+      "tipo": "p-uso",
+      "assoc": "(6, (7, 9), str_chunks)",
+      "variavel": "str_chunks",
+      "def_node": 6,
+      "use": [
+        7,
+        9
+      ]
+    },
+    {
+      "id": "DU20",
+      "tipo": "c-uso",
+      "assoc": "(4, 5, chunk)",
+      "variavel": "chunk",
+      "def_node": 4,
+      "use": 5
+    },
+    {
+      "id": "DU21",
+      "tipo": "c-uso",
+      "assoc": "(7, 8, chunk)",
+      "variavel": "chunk",
+      "def_node": 7,
+      "use": 8
+    }
+  ],
+  "casos_de_teste": [
+    {
+      "id": "CT1",
+      "elemento_requerido": "(1, (2, 6), is_markdown); (1, 6, text/chunk_size/overlap); (6, (7, 9), str_chunks); (1, 9, result)",
+      "entrada": "text=\"\", is_markdown=False, chunk_size=100, overlap=20",
+      "esperado": "Lista vazia [] (0 chunks; laço 2 não executa)",
+      "caminho_nos": [
+        1,
+        2,
+        6,
+        7,
+        9
+      ],
+      "caminho_str": "1 → 2 → 6 → 7 → 9",
+      "resultado_ocorrido": "[] (0 chunks)",
+      "associacoes_cobertas": [
+        "DU2",
+        "DU4",
+        "DU6",
+        "DU8",
+        "DU11",
+        "DU19"
+      ],
+      "status": "OK"
+    },
+    {
+      "id": "CT2",
+      "elemento_requerido": "(6, (7, 8), str_chunks); (7, 8, chunk); (1, 8, result); (8, 9, result)",
+      "entrada": "text=\"VPN fora do ar.\", is_markdown=False, chunk_size=100, overlap=20",
+      "esperado": "1 chunk com metadata={} (laço 2 executa 1 vez)",
+      "caminho_nos": [
+        1,
+        2,
+        6,
+        7,
+        8,
+        7,
+        9
+      ],
+      "caminho_str": "1 → 2 → 6 → 7 → 8 → 7 → 9",
+      "resultado_ocorrido": "1 chunk(s); metadata=[{}]",
+      "associacoes_cobertas": [
+        "DU2",
+        "DU4",
+        "DU6",
+        "DU8",
+        "DU10",
+        "DU15",
+        "DU18",
+        "DU19",
+        "DU21"
+      ],
+      "status": "OK"
+    },
+    {
+      "id": "CT3",
+      "elemento_requerido": "(8, 8, result) [redefinição→uso entre iterações do laço 2]",
+      "entrada": "text=\"A\"*220, is_markdown=False, chunk_size=100, overlap=20",
+      "esperado": "3 chunks com metadata={} (laço 2 executa 3 vezes)",
+      "caminho_nos": [
+        1,
+        2,
+        6,
+        7,
+        8,
+        7,
+        8,
+        7,
+        8,
+        7,
+        9
+      ],
+      "caminho_str": "1 → 2 → 6 → 7 → 8 → 7 → 8 → 7 → 8 → 7 → 9",
+      "resultado_ocorrido": "3 chunk(s); metadata=[{}, {}, {}]",
+      "associacoes_cobertas": [
+        "DU2",
+        "DU4",
+        "DU6",
+        "DU8",
+        "DU10",
+        "DU14",
+        "DU15",
+        "DU18",
+        "DU19",
+        "DU21"
+      ],
+      "status": "OK"
+    },
+    {
+      "id": "CT4",
+      "elemento_requerido": "(1, (2, 3), is_markdown); (1, 3, text/chunk_size/overlap); (3, (4, 9), chunks_finais); (1, 9, result)",
+      "entrada": "text=\"\", is_markdown=True, chunk_size=100, overlap=20",
+      "esperado": "Lista vazia [] (0 chunks; laço 1 não executa)",
+      "caminho_nos": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "caminho_str": "1 → 2 → 3 → 4 → 9",
+      "resultado_ocorrido": "[] (0 chunks)",
+      "associacoes_cobertas": [
+        "DU1",
+        "DU3",
+        "DU5",
+        "DU7",
+        "DU11",
+        "DU17"
+      ],
+      "status": "OK"
+    },
+    {
+      "id": "CT5",
+      "elemento_requerido": "(3, (4, 5), chunks_finais); (4, 5, chunk); (1, 5, result); (5, 9, result)",
+      "entrada": "text=\"## VPN\\nReiniciar cliente VPN.\", is_markdown=True, chunk_size=200, overlap=20",
+      "esperado": "1 chunk com metadata={\"secao\": \"VPN\"} (laço 1 executa 1 vez)",
+      "caminho_nos": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        4,
+        9
+      ],
+      "caminho_str": "1 → 2 → 3 → 4 → 5 → 4 → 9",
+      "resultado_ocorrido": "1 chunk(s); metadata=[{'secao': 'VPN'}]",
+      "associacoes_cobertas": [
+        "DU1",
+        "DU3",
+        "DU5",
+        "DU7",
+        "DU9",
+        "DU13",
+        "DU16",
+        "DU17",
+        "DU20"
+      ],
+      "status": "OK"
+    },
+    {
+      "id": "CT6",
+      "elemento_requerido": "(5, 5, result) [redefinição→uso entre iterações do laço 1]",
+      "entrada": "text=\"## VPN\\nErro 809.\\n## AD\\nReset senha.\", is_markdown=True, chunk_size=100, overlap=20",
+      "esperado": "2 chunks com metadata de seção (\"VPN\" e \"AD\") (laço 1 executa 2 vezes)",
+      "caminho_nos": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        4,
+        5,
+        4,
+        9
+      ],
+      "caminho_str": "1 → 2 → 3 → 4 → 5 → 4 → 5 → 4 → 9",
+      "resultado_ocorrido": "2 chunk(s); metadata=[{'secao': 'VPN'}, {'secao': 'AD'}]",
+      "associacoes_cobertas": [
+        "DU1",
+        "DU3",
+        "DU5",
+        "DU7",
+        "DU9",
+        "DU12",
+        "DU13",
+        "DU16",
+        "DU17",
+        "DU20"
+      ],
+      "status": "OK"
+    }
+  ]
+}
