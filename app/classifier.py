@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from app.guardrails import check_input_guardrail, check_output_guardrail
 from app.observability import CONFIDENCE_SCORE_NAME, get_langfuse
 from app.prompts import CLASSIFY_SYSTEM_PROMPT
 from app.schemas import ClassificationResult, TicketInput
@@ -189,6 +190,13 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
     rag_context = ""
     rag_used = False
 
+    # 0. E4-09: Guardrail determinístico de entrada (entrada tratada como não confiável)
+    input_guard = check_input_guardrail(ticket.text)
+    guardrail_triggered = input_guard.blocked_auto_resolve
+    guardrail_reasons = list(input_guard.reasons)
+    if guardrail_triggered:
+        print(f"[Guardrail Entrada] ticket='{ticket.ticket_id}' motivos={guardrail_reasons}")
+
     # 1. Busca na Base de Conhecimento (RAG)
     try:
         from app.rag import search_knowledge_base
@@ -248,8 +256,21 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
     confidence = float(raw.get("confidence", 0.0))
 
     # Enforcement das regras de negocio: nunca confiar apenas no LLM.
-    if urgency == "Alta" or confidence < float(os.getenv("AUTO_RESOLVE_CONFIDENCE_THRESHOLD", "0.7")):
+    if (
+        urgency == "Alta"
+        or confidence < float(os.getenv("AUTO_RESOLVE_CONFIDENCE_THRESHOLD", "0.7"))
+        or input_guard.blocked_auto_resolve
+    ):
         auto_resolve = False
+
+    # E4-09: Guardrail determinístico de saída (só atua quando auto_resolve=True)
+    output_guard = check_output_guardrail(suggested_action, auto_resolve=auto_resolve)
+    if not output_guard.passed:
+        print(f"[Guardrail Saída] ticket='{ticket.ticket_id}' termos_vazados={output_guard.leaked_terms}")
+        auto_resolve = False
+        suggested_action = output_guard.safe_message
+        guardrail_triggered = True
+        guardrail_reasons.extend(f"output_leak:{term}" for term in output_guard.leaked_terms)
 
     # 4. Grava histórico na tabela do Postgres (se a sessão do banco estiver disponível)
     if db:
@@ -283,6 +304,7 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
         confidence=confidence,
         rag_context_used=rag_used,
         processing_ms=elapsed_ms,
+        guardrail_triggered=guardrail_triggered,
     )
 
     # 5. Fecha o trace com a saída e registra a confiança do LLM como score
@@ -296,6 +318,8 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
                     "urgency": urgency,
                     "auto_resolved": auto_resolve,
                     "rag_context_used": rag_used,
+                    "guardrail_triggered": guardrail_triggered,
+                    "guardrail_reasons": guardrail_reasons,
                     "tokens_used": tokens_used,
                     "processing_ms": elapsed_ms,
                 },

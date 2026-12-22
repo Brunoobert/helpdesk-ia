@@ -28,6 +28,8 @@ class ClassificationResult(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     rag_context_used: bool = False
     processing_ms: int
+    # E4-09: True quando guardrail determinístico de entrada ou saída foi acionado
+    guardrail_triggered: bool = False
 
     @field_validator("category")
     @classmethod
@@ -63,4 +65,4 @@ class FeedbackResponse(BaseModel):
     status: Literal["feedback_recorded"] = "feedback_recorded"
     ticket_id: str
     updated_at: datetime
-
+
