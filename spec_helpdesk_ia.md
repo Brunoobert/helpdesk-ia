@@ -1,8 +1,8 @@
 # 📋 Spec — Help Desk IA com RAG, n8n e AWS
 
-> **Versão:** 1.8.2
+> **Versão:** 1.8.3
 > **Status:** Etapas 2, 3, 4 e 4.1 Concluídas | Em Andamento: Etapa 4.2 (E4-08 Concluído; E4-09 a E4-12 Pendentes)
-> **Última atualização:** 11/12/2026
+> **Última atualização:** 16/12/2026
 
 ---
 
@@ -142,7 +142,7 @@ Vector DB  Groq → Gemini → Ollama (configurável) | gemini_decisions
 | Providers de LLM | Cadeia configurável (prioridade padrão desejada: `Groq → Gemini → Ollama`) + Model Switching por requisição (`E4-06`) | Provider único hardcoded | `LLM_PROVIDER` e overrides `X-LLM-Provider`/`X-LLM-Model` **implementados** em `app/classifier.py`; cadeia ordenada de fallback de providers **planejada/pendente de validação** (Seção 5.4). |
 | Embeddings | Google `models/gemini-embedding-001` (3072 dim) | `text-embedding-004` (erro 404 na Etapa 2) / `sentence-transformers` | **Implementado hardcoded** em `app/rag.py` via `GoogleGenerativeAIEmbeddings`. *(Seleção via `EMBEDDING_PROVIDER` não implementada no código atual.)* |
 | Taxonomia de categorias | Hierárquica em `config/categorias.yml` | Categorias flat fixas no código | 21 paths (`AREA/SUBAREA/ACAO`), validados via Pydantic em `app/schemas.py`. **Implementado.** |
-| Motores de Triagem (Etapa 1) | Strategy Pattern com 2 motores: `llm` e `gemini_decisions`, com fallback controlado e rastreável | Chamada monolítica única | Separa triagem de geração, reduz tokens por chamada, permite comparação entre abordagens e contingência rastreável (ADR-008). **Planejado (Etapa 4.2 — E4-10).** |
+| Motores de Triagem (Etapa 1) | Strategy Pattern com 2 motores: `llm` e `gemini_decisions` (`gemini-decision-2` via REST `v1beta`), com fallback controlado e rastreável | Chamada monolítica única | Separa triagem de geração, reduz tokens por chamada, permite comparação entre abordagens e contingência rastreável (ADR-008). Acesso ao `gemini-decision-2` no Free Tier validado via `httpx`. **Planejado (Etapa 4.2 — E4-10).** |
 
 ### Decisão técnica — Taxonomia hierárquica e Embeddings (Etapa 2)
 
@@ -222,7 +222,7 @@ Vector DB  Groq → Gemini → Ollama (configurável) | gemini_decisions
 |---|---|---|---|---|
 | E4-08 | **Especificação v1.8.x & ADR-008** | Alta | ✅ Concluído | Alinhamento de produto, experiência do usuário, política de fallback de motores/providers, contrato `TriageResult`, política de RAG, matriz de falhas, reconciliação do roadmap e ADR-008 |
 | E4-09 | **Guardrails Determinísticos e Schemas Aditivos** | Alta | ⏳ Pendente | Implementar `app/guardrails.py` (validações determinísticas de entrada e saída); preservar separação entre `SystemMessage` e `HumanMessage`; adicionar e preencher o campo `guardrail_triggered` em `app/schemas.py` e no fluxo; garantir que o acionamento de guardrails impeça autoatendimento quando necessário |
-| E4-10 | **Motores de Triagem Intercambiáveis** | Alta | ⏳ Pendente | Implementar `app/triage.py` com Strategy Pattern (`llm` enxuto e `gemini_decisions`); definir contrato `TriageResult`; implementar seleção por configuração e requisição (`X-Triage-Engine` e `triage_engine` no request); implementar fallback controlado entre motores com registro do motor solicitado, motor efetivamente utilizado e motivo na observabilidade; adicionar e preencher o campo `triage_engine` na resposta |
+| E4-10 | **Motores de Triagem Intercambiáveis** | Alta | ⏳ Pendente | Implementar `app/triage.py` com Strategy Pattern (`llm` enxuto e `gemini_decisions` usando `gemini-decision-2` via REST `v1beta`/`httpx`, incluindo check `noul` de *prompt injection* na mesma chamada e tratamento de `200` sem `answers`); definir contrato `TriageResult`; implementar seleção por configuração e requisição (`X-Triage-Engine` e `triage_engine`); implementar fallback controlado entre motores com registro na observabilidade; preencher `triage_engine` na resposta |
 | E4-11 | **RAG Controlado e Geração Fundamentada** | Alta | ⏳ Pendente | Refinar `app/rag.py` para retornar identificadores (`point_id`, `chunk_index`) e metadados necessários; implementar estratégia de busca específica (`documento_referencia`) seguida de busca geral em documentos ativos; aplicar regra de suficiência documental; diferenciar e preencher `rag_context_used` e `rag_gap`; implementar geração condicional de orientação impedindo geração sem documentação suficiente; encaminhar para humano quando faltar documentação; registrar spans distintos de triagem e geração + chunks/versões utilizados no Langfuse |
 | E4-12 | **Golden Dataset, Evals e Testes v2** | Alta | ⏳ Pendente | Ampliar `tests/golden_dataset.json` incluindo cenários de fallback e os 8 perfis de cobertura; avaliar separadamente os motores identificando o motor efetivamente utilizado (não atribuindo execuções com fallback ao motor original); medir classificação, relevância de recuperação, groundedness (manual/amostral), segurança e eficiência operacional; preservar pacing e controle de rate limits; criar `tests/test_v2_architecture.py` |
 
@@ -465,7 +465,8 @@ class TicketLogModel(Base):
 2. Camada determinística de entrada (E4-09):
      → Verifica padrões conhecidos de risco/injeção; se detectar, marca guardrail_triggered=true e bloqueia auto_resolve
 3. Etapa 1 — Triagem sem RAG (span `stage1_triage`, E4-10):
-     → Executa motor selecionado (`llm` ou `gemini_decisions`), aplicando política de fallback controlado (Seção 5.3)
+     → Executa motor selecionado (`llm` ou `gemini_decisions` com `gemini-decision-2`), aplicando política de fallback controlado (Seção 5.3)
+     → Se `gemini_decisions` sinalizar *prompt injection* (`noul`) ou retornar bloqueio de segurança (`prompt_feedback.block_reason` sem `answers`), marca `guardrail_triggered=true` e bloqueia `auto_resolve`
      → Valida contrato `TriageResult` contra `config/categorias.yml`
      → Registra motor solicitado, motor efetivo e eventual motivo de fallback no Langfuse
 4. Decisão determinística de elegibilidade para autoatendimento:
@@ -535,7 +536,7 @@ A cadeia padrão de prioridade operacional desejada (configurável) é:
 Não será adicionada uma segunda chamada de LLM exclusivamente para guardrail nesta versão. A proteção adota **defesa em profundidade**:
 1. **Separação estrutural:** instruções de sistema (`SystemMessage`) separadas do conteúdo não confiável do chamado (`HumanMessage`).
 2. **Tratamento de entrada não confiável:** texto do chamado nunca tratado como instrução privilegiada.
-3. **Regras determinísticas de entrada (E4-09):** detecção de padrões conhecidos de risco / *prompt injection*.
+3. **Regras determinísticas de entrada (E4-09):** detecção de padrões conhecidos de risco / *prompt injection* em `app/guardrails.py` (custo zero, independente do motor). Quando o motor `gemini_decisions` (`gemini-decision-2`) estiver ativo na Etapa 1 (E4-10), ele executa em paralelo — na **mesma chamada** de triagem, sem chamada extra de LLM — um check `noul` de *prompt injection* e verificação de bloqueio nativo (`prompt_feedback.block_reason`).
 4. **Escalonamento obrigatório:** categorias administrativas (`auto_resolve_elegivel: false`), urgência `Alta`, confiança insuficiente ou falta de documentação seguem sempre para humanos.
 5. **Verificações determinísticas de saída (E4-09):** bloqueio de termos administrativos proibidos conhecidos (`ADUC`, `dsa.msc`, `Active Directory Users and Computers`, `Start-ADSyncSyncCycle`, `sAMAccountName`, `Azure AD Connect`) quando `auto_resolve=true`.
 6. **Revisão humana (Human-in-the-Loop):** casos ambíguos, suspeitos ou sem fundamentação suficiente vão para analistas humanos.
@@ -682,7 +683,7 @@ LLM_PROVIDER=groq
 
 # Motor de Triagem da Etapa 1 (planejado E4-10: llm | gemini_decisions)
 TRIAGE_ENGINE=llm
-GEMINI_DECISION_MODEL=gemini-decision-1
+GEMINI_DECISION_MODEL=gemini-decision-2
 
 # Gemini (também usado nos embeddings gemini-embedding-001)
 GEMINI_API_KEY=AIza...
@@ -750,6 +751,7 @@ AUTO_RESOLVE_CONFIDENCE_THRESHOLD=0.7
 | 10/12/2026 | 1.8.0 | Etapa 4.2 especificada (E4-08 a E4-12) e ADR-008 adicionada. |
 | 10/12/2026 | 1.8.1 | Revisão técnica e reconciliação documental contra o código real: semântica canônica de `auto_resolve` e `confidence`, defesa em profundidade, relevância vs. groundedness, avaliação em 5 dimensões, reconciliação de embeddings (`gemini-embedding-001`), metadados reais do Qdrant (`source` vs. `path` no ADR-005), auditoria de `TicketLog`, correção de status da Etapa 2 e nomenclatura Human-in-the-Loop. |
 | 11/12/2026 | 1.8.2 | Incorporação de decisões de produto e resiliência: princípio central do produto e separação entre arquitetura interna e experiência simples do usuário (incluindo pendência de texto no E3-03/n8n); política de fallback controlado e rastreável entre motores (`gemini_decisions` → `llm`) separada do fallback de providers (`Groq → Gemini → Ollama`); contrato comum `TriageResult` e validação rigorosa; tabela inequívoca de `rag_context_used` vs. `rag_gap` e busca específica seguida de busca geral; matriz consolidada de falhas; reconciliação das responsabilidades E4-09 a E4-12 (`X-Triage-Engine` em E4-10) e atualização do ADR-008. |
+| 16/12/2026 | 1.8.3 | Validação empírica do `gemini-decision-2` na API do Google AI Studio (Free Tier sem billing, via REST `v1beta`/`httpx`, sem nova dependência): inclusão do check `noul` de *prompt injection* na mesma chamada da Etapa 1 e tratamento de `200 OK` sem `answers` (`prompt_feedback.block_reason`). |
 
 ---
 
@@ -823,12 +825,13 @@ Proposto & Aceito *(revisado na v1.8.2 em 11/12/2026 — implementação planeja
 |---|---|---|---|---|
 | **Opção A: Chamada monolítica única com prompt menor** | • Menor mudança de código | • Mantém RAG e geração longa em chamados encaminhados a humanos | Baixa | Apenas com cotas folgadas e sem necessidade de separação de responsabilidades |
 | **Opção B: 2 Etapas sem fallback entre motores (erro 503 imediato em falha do `gemini_decisions`)** | • Governança simples | • Menor resiliência operacional quando o motor `gemini_decisions` sofrer indisponibilidade ou limite de cota | Média | Ambientes puramente experimentais sem requisito de continuidade |
-| **Opção C: 2 Etapas com Strategy Pattern (`llm` + `gemini_decisions`), fallback controlado e rastreável, cadeia configurável de providers e RAG em duas fases** | • Separa triagem de geração fundamentada<br>• Resiliência operacional com rastreabilidade completa (motor solicitado vs. efetivo)<br>• Preserva governança das Evals por motor efetivo<br>• Busca RAG específica seguida de busca geral evita ocultar documentos válidos<br>• Compatível com AWS `t2/t3.micro` | • Exige validação técnica da disponibilidade do `gemini_decisions` e da cadeia `Groq → Gemini → Ollama`<br>• Requer disciplina de registro nos spans do Langfuse | Média | **Padrão Escolhido:** MVP coerente com triagem inteligente, autoatendimento fundamentado e encaminhamento humano seguro |
+| **Opção C: 2 Etapas com Strategy Pattern (`llm` + `gemini_decisions`), fallback controlado e rastreável, cadeia configurável de providers e RAG em duas fases** | • Separa triagem de geração fundamentada<br>• Resiliência operacional com rastreabilidade completa (motor solicitado vs. efetivo)<br>• Preserva governança das Evals por motor efetivo<br>• Busca RAG específica seguida de busca geral evita ocultar documentos válidos<br>• Compatível com AWS `t2/t3.micro` e zero nova dependência (`httpx` REST `v1beta`) | • Exige validação técnica da cadeia `Groq → Gemini → Ollama`<br>• Requer disciplina de registro nos spans do Langfuse | Média | **Padrão Escolhido:** MVP coerente com triagem inteligente, autoatendimento fundamentado e encaminhamento humano seguro |
 
 #### Decisão
 **Escolhida:** **Opção C**, consolidada em 7 pilares (sem alegar arquitetura multiagente autônoma):
 1. **Processamento em 2 etapas e Strategy Pattern (`app/triage.py` — E4-10):**
    - Mantém dois motores intercambiáveis (`llm` enxuto e `gemini_decisions`) sob o contrato comum `TriageResult` (`category`, `urgency`, `confidence`, `triage_engine`), restrito exclusivamente à taxonomia de `config/categorias.yml`.
+   - O motor `gemini_decisions` utiliza `gemini-decision-2` via REST `v1beta` (`httpx` já existente no projeto, sem dependência extra de SDK), validado no Free Tier sem billing em 16/12/2026 (~894 tokens de entrada, 0 tokens de saída, ~824ms), podendo avaliar `category`, `urgency` e *prompt injection* (`noul`) em uma única requisição.
 2. **Fallback controlado e rastreável entre motores (E4-10):**
    - Evolui a decisão anterior de v1.8.1: em caso de falha de `gemini_decisions` (após 1 retry controlado em falha transitória, ou imediatamente em erro de configuração), o sistema pode executar fallback para `llm` se habilitado e disponível. Se ambos falharem, aciona encaminhamento humano.
    - `triage_engine` na resposta identifica o **motor efetivamente utilizado**; motor originalmente solicitado, ocorrência e motivo do fallback são registrados no Langfuse. Nas Evals (`E4-12`), cada caso é contabilizado exclusivamente pelo **motor efetivamente utilizado**, preservando a governança das métricas por motor.
