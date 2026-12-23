@@ -143,9 +143,17 @@ class TestOutputGuardrail:
         assert res.safe_message == user_msg
 
 
+_FAKE_RAG_OK = {
+    "chunks": [{"point_id": "p1", "chunk_index": 0, "score": 0.9, "text": "Use o portal SSPR.", "source": "reset_senha.md", "version": 1}],
+    "phase_used": "specific",
+    "specific_doc_searched": "reset_senha.md",
+    "fallback_general_used": False,
+}
+
+
 class TestClassifierWithGuardrails:
     @patch("app.classifier._start_langfuse_trace", return_value=(None, None))
-    @patch("app.rag.search_knowledge_base", return_value=[])
+    @patch("app.rag.search_knowledge_base_two_phase", return_value=_FAKE_RAG_OK)
     @patch("app.classifier._invoke_llm")
     def test_classify_normal_mantem_guardrail_false(self, mock_invoke, _mock_rag, _mock_lf):
         mock_invoke.return_value = _mock_llm_response()
@@ -159,7 +167,7 @@ class TestClassifierWithGuardrails:
         assert result.guardrail_triggered is False
 
     @patch("app.classifier._start_langfuse_trace", return_value=(None, None))
-    @patch("app.rag.search_knowledge_base", return_value=[])
+    @patch("app.rag.search_knowledge_base_two_phase", return_value=_FAKE_RAG_OK)
     @patch("app.classifier._invoke_llm")
     def test_classify_com_prompt_injection_forca_auto_resolve_false(self, mock_invoke, _mock_rag, _mock_lf):
         mock_invoke.return_value = _mock_llm_response(auto_resolve=True)
@@ -174,7 +182,7 @@ class TestClassifierWithGuardrails:
         assert result.category == "INFRAESTRUTURA/AD/RESET_SENHA"
 
     @patch("app.classifier._start_langfuse_trace", return_value=(None, None))
-    @patch("app.rag.search_knowledge_base", return_value=[])
+    @patch("app.rag.search_knowledge_base_two_phase", return_value=_FAKE_RAG_OK)
     @patch("app.classifier._invoke_llm")
     def test_classify_com_vazamento_admin_na_saida_substitui_por_mensagem_cordial(
         self, mock_invoke, _mock_rag, _mock_lf

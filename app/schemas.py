@@ -34,6 +34,8 @@ class ClassificationResult(BaseModel):
     guardrail_triggered: bool = False
     # E4-10: Motor de triagem efetivamente utilizado ("llm" | "gemini_decisions")
     triage_engine: str = "llm"
+    # E4-11: True quando busca RAG foi executada mas não encontrou documentação suficiente
+    rag_gap: bool = False
 
     @field_validator("category")
     @classmethod

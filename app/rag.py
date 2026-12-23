@@ -218,20 +218,23 @@ def ingest_document(file_path: str):
 
     return {"doc_id": source_name, "chunks_indexed": len(points), "version": new_version}
 
-def search_knowledge_base(query: str, top_k: int = 3) -> List[Dict[str, Any]]:
+def search_knowledge_base(
+    query: str,
+    top_k: int = 3,
+    source: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     """
-    Fluxo de Busca (Retriever) com filtro de versão ativa (E4-03):
-    1. Recebe a pergunta do usuário.
-    2. Transforma essa pergunta em um vetor usando o mesmo modelo (Google Embeddings).
-    3. Busca no Qdrant apenas entre chunks com is_active=True (versões obsoletas são ignoradas).
-    4. Retorna os textos originais (os chunks) encontrados.
+    Fluxo de Busca (Retriever) com filtro de versão ativa (E4-03) e filtro
+    opcional por documento de referência `source` (E4-11).
+    Retorna também `point_id` e `chunk_index` para rastreabilidade no Langfuse.
     """
     query_vector = embeddings_model.embed_query(query)
 
     # Filtro obrigatório: só retorna chunks da versão ativa (ADR-005)
-    active_filter = Filter(
-        must=[FieldCondition(key="is_active", match=MatchValue(value=True))]
-    )
+    conditions = [FieldCondition(key="is_active", match=MatchValue(value=True))]
+    if source:
+        conditions.append(FieldCondition(key="source", match=MatchValue(value=source)))
+    active_filter = Filter(must=conditions)
 
     search_result = qdrant_client.query_points(
         collection_name=COLLECTION_NAME,
@@ -243,14 +246,53 @@ def search_knowledge_base(query: str, top_k: int = 3) -> List[Dict[str, Any]]:
     results = []
     for hit in search_result.points:
         results.append({
+            "point_id": str(hit.id),
+            "chunk_index": hit.payload.get("chunk_index"),
             "score": hit.score,
             "text": hit.payload["text"],
             "source": hit.payload["source"],
-            "version": hit.payload.get("version", 1),       # versão do chunk
-            "created_at": hit.payload.get("created_at"),   # timestamp de indexação
+            "version": hit.payload.get("version", 1),
+            "created_at": hit.payload.get("created_at"),
         })
 
     return results
+
+
+def search_knowledge_base_two_phase(
+    query: str,
+    documento_referencia: Optional[str] = None,
+    top_k: int = 2,
+    min_score: float = 0.50,
+) -> Dict[str, Any]:
+    """
+    E4-11 — Estratégia de busca RAG em 2 fases (Spec v1.8.3, Seção 5.7):
+    1. Se `documento_referencia` estiver definido na categoria, consulta primeiro
+       filtrando `is_active=True AND source == documento_referencia`.
+    2. Se a consulta específica não encontrar chunks acima de `min_score` (ou se
+       `documento_referencia` estiver ausente), executa busca geral nos documentos ativos.
+    """
+    fallback_general_used = False
+
+    if documento_referencia:
+        specific_hits = search_knowledge_base(query, top_k=top_k, source=documento_referencia)
+        relevant = [r for r in specific_hits if r["score"] > min_score]
+        if relevant:
+            return {
+                "chunks": relevant,
+                "phase_used": "specific",
+                "specific_doc_searched": documento_referencia,
+                "fallback_general_used": False,
+            }
+        fallback_general_used = True
+
+    general_hits = search_knowledge_base(query, top_k=top_k, source=None)
+    relevant = [r for r in general_hits if r["score"] > min_score]
+    return {
+        "chunks": relevant,
+        "phase_used": "general" if relevant else "none",
+        "specific_doc_searched": documento_referencia,
+        "fallback_general_used": fallback_general_used,
+    }
 
 
 def get_document_history(source_name: str) -> List[Dict[str, Any]]:

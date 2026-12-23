@@ -65,6 +65,7 @@ categorias:
     exemplos:
       - "Tela azul no meu notebook"
       - "Windows travando constantemente"
+    documento_referencia: troubleshooting-disco-cheio-maquina-lenta.md
 
   - path: HELPDESK/SO/REINSTALAR_SISTEMA
     auto_resolve_elegivel: false

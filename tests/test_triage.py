@@ -371,7 +371,15 @@ class TestXTriageEngineHeader:
         assert response.status_code == 422
 
     @patch("app.classifier._start_langfuse_trace", return_value=(None, None))
-    @patch("app.rag.search_knowledge_base", return_value=[])
+    @patch(
+        "app.rag.search_knowledge_base_two_phase",
+        return_value={
+            "chunks": [{"point_id": "p1", "chunk_index": 0, "score": 0.9, "text": "Use o portal SSPR.", "source": "reset_senha.md", "version": 1}],
+            "phase_used": "specific",
+            "specific_doc_searched": "reset_senha.md",
+            "fallback_general_used": False,
+        },
+    )
     @patch("app.classifier._invoke_llm")
     @patch("app.triage.httpx.post")
     def test_header_gemini_decisions_preenche_triage_engine_na_resposta(

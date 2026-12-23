@@ -235,9 +235,16 @@ class TestRegraDeNegocio:
         result = classify_ticket(ticket)
         assert result.auto_resolve is False
 
+    @patch("app.rag.search_knowledge_base_two_phase")
     @patch("app.classifier._invoke_llm")
-    def test_urgencia_media_confidence_alta_permite_auto_resolve(self, mock_invoke):
-        """Urgência Média com confidence alta pode ter auto_resolve=true."""
+    def test_urgencia_media_confidence_alta_permite_auto_resolve(self, mock_invoke, mock_rag):
+        """Urgência Média com confidence alta e contexto RAG pode ter auto_resolve=true."""
+        mock_rag.return_value = {
+            "chunks": [{"point_id": "p1", "chunk_index": 0, "score": 0.9, "text": "Use o portal SSPR.", "source": "reset_senha.md", "version": 1}],
+            "phase_used": "specific",
+            "specific_doc_searched": "reset_senha.md",
+            "fallback_general_used": False,
+        }
         mock_invoke.return_value = mock_llm_json(
             category="INFRAESTRUTURA/AD/RESET_SENHA",
             urgency="Média",
@@ -253,9 +260,16 @@ class TestRegraDeNegocio:
         result = classify_ticket(ticket)
         assert result.auto_resolve is True
 
+    @patch("app.rag.search_knowledge_base_two_phase")
     @patch("app.classifier._invoke_llm")
-    def test_confidence_exatamente_no_threshold_permite(self, mock_invoke):
-        """Confidence exatamente em 0.7 deve permitir auto_resolve."""
+    def test_confidence_exatamente_no_threshold_permite(self, mock_invoke, mock_rag):
+        """Confidence exatamente em 0.7 com contexto RAG deve permitir auto_resolve."""
+        mock_rag.return_value = {
+            "chunks": [{"point_id": "p1", "chunk_index": 0, "score": 0.9, "text": "Use o portal SSPR.", "source": "reset_senha.md", "version": 1}],
+            "phase_used": "specific",
+            "specific_doc_searched": "reset_senha.md",
+            "fallback_general_used": False,
+        }
         mock_invoke.return_value = mock_llm_json(
             category="INFRAESTRUTURA/AD/RESET_SENHA",
             urgency="Baixa",
@@ -389,7 +403,7 @@ class TestResiliencia:
         assert response.status_code == 200
         data = response.json()
         assert data["auto_resolve"] is False
-        assert "análise manual" in data["suggested_action"]
+        assert "equipe de suporte" in data["suggested_action"]
 
     @patch("app.classifier._invoke_llm")
     def test_texto_muito_longo_nao_quebra(self, mock_invoke):
