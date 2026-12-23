@@ -1,7 +1,7 @@
 # 📋 Spec — Help Desk IA com RAG, n8n e AWS
 
 > **Versão:** 1.8.3
-> **Status:** Etapas 2, 3, 4 e 4.1 Concluídas | Em Andamento: Etapa 4.2 (E4-08 Concluído; E4-09 a E4-12 Pendentes)
+> **Status:** Etapas 2, 3, 4, 4.1 e 4.2 Concluídas (E4-08 a E4-12 Concluídos)
 > **Última atualização:** 16/12/2026
 
 ---
@@ -224,7 +224,7 @@ Vector DB  Groq → Gemini → Ollama (configurável) | gemini_decisions
 | E4-09 | **Guardrails Determinísticos e Schemas Aditivos** | Alta | ✅ Concluído | Implementar `app/guardrails.py` (validações determinísticas de entrada e saída); preservar separação entre `SystemMessage` e `HumanMessage`; adicionar e preencher o campo `guardrail_triggered` em `app/schemas.py` e no fluxo; garantir que o acionamento de guardrails impeça autoatendimento quando necessário |
 | E4-10 | **Motores de Triagem Intercambiáveis** | Alta | ✅ Concluído | Implementar `app/triage.py` com Strategy Pattern (`llm` enxuto e `gemini_decisions` usando `gemini-decision-2` via REST `v1beta`/`httpx`, incluindo check `noul` de *prompt injection* na mesma chamada e tratamento de `200` sem `answers`); definir contrato `TriageResult`; implementar seleção por configuração e requisição (`X-Triage-Engine` e `triage_engine`); implementar fallback controlado entre motores com registro na observabilidade; preencher `triage_engine` na resposta |
 | E4-11 | **RAG Controlado e Geração Fundamentada** | Alta | ✅ Concluído | Refinar `app/rag.py` para retornar identificadores (`point_id`, `chunk_index`) e metadados necessários; implementar estratégia de busca específica (`documento_referencia`) seguida de busca geral em documentos ativos; aplicar regra de suficiência documental; diferenciar e preencher `rag_context_used` e `rag_gap`; implementar geração condicional de orientação impedindo geração sem documentação suficiente; encaminhar para humano quando faltar documentação; registrar spans distintos de triagem e geração + chunks/versões utilizados no Langfuse |
-| E4-12 | **Golden Dataset, Evals e Testes v2** | Alta | ⏳ Pendente | Ampliar `tests/golden_dataset.json` incluindo cenários de fallback e os 8 perfis de cobertura; avaliar separadamente os motores identificando o motor efetivamente utilizado (não atribuindo execuções com fallback ao motor original); medir classificação, relevância de recuperação, groundedness (manual/amostral), segurança e eficiência operacional; preservar pacing e controle de rate limits; criar `tests/test_v2_architecture.py` |
+| E4-12 | **Golden Dataset, Evals e Testes v2** | Alta | ✅ Concluído | `tests/golden_dataset.json` ampliado (26 casos), `evals/run_evals.py` nas 5 dimensões com `--triage-engine` e agrupamento por motor efetivo (`by_engine`), unificação com `app/guardrails.py` e testes v2 passando |
 
 ### Matriz de responsabilidade por campo e header (Etapa 4.2)
 
