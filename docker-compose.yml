@@ -32,6 +32,9 @@ services:
     environment:
       - GENERIC_TIMEZONE=America/Sao_Paulo
       - TZ=America/Sao_Paulo
+      - API_AUTH_KEY=${API_AUTH_KEY}
+      # Permite ler {{$env.API_AUTH_KEY}} no nó HTTP Request em dev local
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
 
   db:
     image: postgres:15-alpine

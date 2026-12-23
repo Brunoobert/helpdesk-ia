@@ -59,7 +59,23 @@ class TestRAGTwoPhaseAndMetadata:
         assert res["phase_used"] == "specific"
         assert res["fallback_general_used"] is False
         assert len(res["chunks"]) == 1
-        mock_search.assert_called_once_with("esqueci senha", top_k=2, source="reset_senha.md")
+        mock_search.assert_called_once_with("esqueci senha", top_k=4, source="reset_senha.md")
+
+    @patch("app.rag.search_knowledge_base")
+    def test_two_phase_descarta_chunk_de_cabecalho_quando_ha_secoes(self, mock_search):
+        header_chunk = {
+            "point_id": "pt-hdr",
+            "chunk_index": 0,
+            "score": 0.72,
+            "text": "# Reset de Senha - Público-alvo: Equipe de Helpdesk (Nível 1)",
+            "source": "reset_senha.md",
+            "version": 1,
+            "secao": None,
+        }
+        sspr_chunk = dict(FAKE_CHUNK, chunk_index=1, secao="1. Self-Service vs. Abertura de Chamado")
+        mock_search.return_value = [header_chunk, sspr_chunk]
+        res = search_knowledge_base_two_phase("esqueci senha", documento_referencia="reset_senha.md")
+        assert [c["chunk_index"] for c in res["chunks"]] == [1]
 
     @patch("app.rag.search_knowledge_base")
     def test_two_phase_faz_fallback_para_busca_geral_quando_especifica_nao_atinge_threshold(self, mock_search):
@@ -165,4 +181,24 @@ class TestStage2ConditionalAndFourStates:
         assert result.auto_resolve is False
         assert result.rag_context_used is False
         assert result.rag_gap is False
+        assert result.suggested_action == HUMAN_ESCALATION_MESSAGE
+
+    @patch("app.classifier._start_langfuse_trace", return_value=(None, None))
+    @patch("app.rag.search_knowledge_base_two_phase")
+    @patch("app.classifier._invoke_llm")
+    def test_sentinela_no_applicable_solution_converte_em_rag_gap_e_escalacao(self, mock_invoke, mock_rag, _mock_lf):
+        mock_rag.return_value = {
+            "chunks": [dict(FAKE_CHUNK, text="Guia de disco cheio", source="troubleshooting-disco-cheio-maquina-lenta.md")],
+            "phase_used": "specific",
+            "specific_doc_searched": "troubleshooting-disco-cheio-maquina-lenta.md",
+            "fallback_general_used": False,
+        }
+        mock_invoke.side_effect = [
+            (json.dumps({"category": "HELPDESK/SO/CORRIGIR_ERRO_WINDOWS", "urgency": "Média", "confidence": 0.93}), 300),
+            ("NO_APPLICABLE_SOLUTION", 20),
+        ]
+        result = classify_ticket(TicketInput(ticket_id="E11-5", text="Tela azul CRITICAL_PROCESS_DIED", source="manual"))
+        assert result.auto_resolve is False
+        assert result.rag_context_used is False
+        assert result.rag_gap is True
         assert result.suggested_action == HUMAN_ESCALATION_MESSAGE

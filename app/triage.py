@@ -30,7 +30,7 @@ from app.schemas import VALID_CATEGORIES
 
 VALID_ENGINES = ("llm", "gemini_decisions")
 VALID_URGENCIES = ("Alta", "Média", "Baixa")
-FALLBACK_CATEGORY = "HELPDESK/SO/CORRIGIR_ERRO_WINDOWS"
+FALLBACK_CATEGORY = "OUTROS/TRIAGEM_MANUAL"
 GEMINI_DECISIONS_URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
 DEFAULT_PROVIDER_PRIORITY = ("groq", "gemini", "ollama")
 
@@ -136,7 +136,7 @@ def _default_model_name(provider: str, explicit_model: Optional[str]) -> str:
     if p == "groq":
         return os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     if p == "gemini":
-        return os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        return os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     if p == "ollama":
         return os.getenv("OLLAMA_MODEL", "llama3.2")
     return "default"
@@ -220,6 +220,7 @@ def _build_decisions_payload(text: str, model: str) -> dict[str, Any]:
     category_criteria = {
         path: ("; ".join(meta.get("exemplos", [])) or path)
         for path, meta in CATEGORIES_METADATA.items()
+        if path != FALLBACK_CATEGORY
     }
     category_criteria["other"] = "Any request that does not fit any IT support category above or lacks context."
 

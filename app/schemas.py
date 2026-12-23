@@ -20,6 +20,14 @@ class TicketInput(BaseModel):
     # E4-10: Override explícito do motor de triagem (payload ou header X-Triage-Engine)
     triage_engine: Optional[Literal["llm", "gemini_decisions"]] = None
 
+    @field_validator("text")
+    @classmethod
+    def check_text_not_empty(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("O texto do chamado não pode estar vazio.")
+        return stripped
+
 
 class ClassificationResult(BaseModel):
     ticket_id: str

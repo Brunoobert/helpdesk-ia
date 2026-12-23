@@ -213,8 +213,12 @@ class TestGeminiDecisionsEngine:
         with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key"}):
             res = run_gemini_decisions_triage("Pode me passar o telefone da cantina?", post_fn=post_mock, sleep_fn=lambda _: None)
         assert res.valid is False
+        assert res.category == "OUTROS/TRIAGEM_MANUAL"
         assert res.confidence == 0.0
         assert any("decisions_out_of_taxonomy:other" in r for r in res.guardrail_reasons)
+        sent_criteria = post_mock.call_args.kwargs["json"]["questions"]["category"]["criteria"]
+        assert "OUTROS/TRIAGEM_MANUAL" not in sent_criteria
+        assert "other" in sent_criteria
 
 
 class TestFallbackBetweenEngines:
@@ -367,6 +371,15 @@ class TestXTriageEngineHeader:
             "/classify",
             json={"ticket_id": "TRG-1", "text": "Teste", "source": "manual"},
             headers={"X-API-Key": VALID_KEY, "X-Triage-Engine": "motor_invalido"},
+        )
+        assert response.status_code == 422
+
+    @pytest.mark.parametrize("bad_text", ["", "   \n\t  "])
+    def test_texto_vazio_ou_whitespace_retorna_422(self, bad_text):
+        response = client.post(
+            "/classify",
+            json={"ticket_id": "TRG-EMPTY", "text": bad_text, "source": "manual"},
+            headers={"X-API-Key": VALID_KEY},
         )
         assert response.status_code == 422
 

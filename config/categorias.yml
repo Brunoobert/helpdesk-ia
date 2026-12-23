@@ -131,3 +131,9 @@ categorias:
     exemplos:
       - "Recolher notebook do funcionário desligado"
       - "Solicitar devolução de equipamento de home office"
+
+  - path: OUTROS/TRIAGEM_MANUAL
+    auto_resolve_elegivel: false
+    exemplos:
+      - "Solicitação fora das categorias mapeadas"
+      - "Chamado que exige triagem humana"

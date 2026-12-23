@@ -253,15 +253,28 @@ def search_knowledge_base(
             "source": hit.payload["source"],
             "version": hit.payload.get("version", 1),
             "created_at": hit.payload.get("created_at"),
+            "secao": hit.payload.get("secao"),
         })
 
     return results
 
 
+def _drop_header_only_chunks(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Evita que chunks de preâmbulo (ex.: chunk 0 com apenas título e metadados,
+    sem `secao`) poluam o contexto da Etapa 2 quando já existem seções reais.
+    Preserva todos os chunks em documentos sem cabeçalhos Markdown (PDF/TXT).
+    """
+    has_section_chunks = any(c.get("secao") for c in chunks)
+    if not has_section_chunks:
+        return chunks
+    return [c for c in chunks if not (c.get("chunk_index") == 0 and not c.get("secao"))]
+
+
 def search_knowledge_base_two_phase(
     query: str,
     documento_referencia: Optional[str] = None,
-    top_k: int = 2,
+    top_k: int = 4,
     min_score: float = 0.50,
 ) -> Dict[str, Any]:
     """
@@ -275,7 +288,7 @@ def search_knowledge_base_two_phase(
 
     if documento_referencia:
         specific_hits = search_knowledge_base(query, top_k=top_k, source=documento_referencia)
-        relevant = [r for r in specific_hits if r["score"] > min_score]
+        relevant = _drop_header_only_chunks([r for r in specific_hits if r["score"] > min_score])
         if relevant:
             return {
                 "chunks": relevant,
@@ -286,7 +299,7 @@ def search_knowledge_base_two_phase(
         fallback_general_used = True
 
     general_hits = search_knowledge_base(query, top_k=top_k, source=None)
-    relevant = [r for r in general_hits if r["score"] > min_score]
+    relevant = _drop_header_only_chunks([r for r in general_hits if r["score"] > min_score])
     return {
         "chunks": relevant,
         "phase_used": "general" if relevant else "none",

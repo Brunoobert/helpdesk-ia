@@ -21,6 +21,7 @@ HUMAN_ESCALATION_MESSAGE = (
     "Recebemos sua solicitação e vamos encaminhá-la para nossa equipe de suporte, "
     "que poderá analisar o caso e ajudar você."
 )
+NO_APPLICABLE_SOLUTION_SENTINEL = "NO_APPLICABLE_SOLUTION"
 EMBEDDING_MODEL_NAME = "models/gemini-embedding-001"
 from sqlalchemy.orm import Session
 
@@ -97,7 +98,7 @@ def _build_llm(provider: str, model: Optional[str] = None) -> BaseChatModel:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         return ChatGoogleGenerativeAI(
-            model=model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             google_api_key=os.getenv("GEMINI_API_KEY"),
             temperature=0,
         )
@@ -332,7 +333,7 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
             rag_res = search_knowledge_base_two_phase(
                 ticket.text,
                 documento_referencia=doc_ref,
-                top_k=2,
+                top_k=int(os.getenv("RAG_TOP_K", "4")),
                 min_score=min_score,
             )
             relevant_chunks = rag_res["chunks"]
@@ -391,10 +392,21 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
                 extracted = _extract_suggested_action(raw_text)
                 if not extracted:
                     raise ValueError("Resposta vazia na geracao de orientacao.")
-                suggested_action = extracted
-                rag_used = True
-                auto_resolve = True
-                _end_span(gen_span, output_data={"generated": True, "tokens_used": gen_tokens})
+                if extracted.strip().upper().startswith(NO_APPLICABLE_SOLUTION_SENTINEL):
+                    # Abstinência fundamentada: o contexto não cobria o problema específico do usuário
+                    rag_used = False
+                    rag_gap = True
+                    auto_resolve = False
+                    suggested_action = HUMAN_ESCALATION_MESSAGE
+                    _end_span(
+                        gen_span,
+                        output_data={"generated": False, "no_applicable_solution": True, "tokens_used": gen_tokens},
+                    )
+                else:
+                    suggested_action = extracted
+                    rag_used = True
+                    auto_resolve = True
+                    _end_span(gen_span, output_data={"generated": True, "tokens_used": gen_tokens})
             except Exception as exc:
                 # Matriz de Falhas (Spec v1.8.3, Seção 5.8): falha na geração -> não improvisar, encaminhar
                 print(f"Aviso: Falha na geracao de orientacao ({type(exc).__name__}): {exc}")
