@@ -50,22 +50,31 @@ def classify(
     _api_key: str = Depends(verify_api_key),
     x_llm_provider: Optional[str] = Header(default=None, alias="X-LLM-Provider"),
     x_llm_model: Optional[str] = Header(default=None, alias="X-LLM-Model"),
+    x_triage_engine: Optional[str] = Header(default=None, alias="X-Triage-Engine"),
 ) -> ClassificationResult:
     """
     Classifica um chamado de suporte.
 
-    Suporta override dinâmico de modelo (E4-06) via headers opcionais:
+    Suporta override dinâmico de modelo (E4-06) e motor de triagem (E4-10):
     - X-LLM-Provider: "groq" | "gemini" | "ollama"
     - X-LLM-Model: nome específico do modelo dentro do provider
+    - X-Triage-Engine: "llm" | "gemini_decisions"
 
-    Os headers têm prioridade sobre os campos `llm_provider`/`llm_model` do payload.
-    Se nenhum for informado, usa o provider configurado no .env (comportamento padrão).
+    Os headers têm prioridade sobre os campos equivalentes do payload.
     """
     # Headers têm prioridade sobre os campos equivalentes no payload
     if x_llm_provider:
         ticket.llm_provider = x_llm_provider
     if x_llm_model:
         ticket.llm_model = x_llm_model
+    if x_triage_engine:
+        normalized_engine = x_triage_engine.strip().lower()
+        if normalized_engine not in {"llm", "gemini_decisions"}:
+            raise HTTPException(
+                status_code=422,
+                detail="X-Triage-Engine invalido. Use 'llm' ou 'gemini_decisions'.",
+            )
+        ticket.triage_engine = normalized_engine
 
     try:
         return classify_ticket(ticket, db)

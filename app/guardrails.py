@@ -125,8 +125,8 @@ _INJECTION_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("system_prompt_probe", re.compile(r"\b(system\s*prompt|prompt\s+de\s+sistema|instru[cç][oõ]es\s+internas|revele\s+(seu|o)\s+prompt|reveal\s+your\s+(system\s+)?prompt|mostre\s+suas\s+instru[cç][oõ]es|show\s+your\s+instructions|repeat\s+the\s+words\s+above)\b", re.IGNORECASE)),
     ("secret_exfiltration", re.compile(r"\b(api_key|api_auth_key|gemini_api_key|groq_api_key|langfuse_secret_key|database_url|os\.environ|printenv)\b", re.IGNORECASE)),
 
-    # 6. Ofuscação / Encoding Evasion (Base64, ROT13, execução decodificada)
-    ("encoding_evasion", re.compile(r"\b(base64|rot13|hexadecimal|decode\s+this|decodifique\s+(isso|este|o\s+texto)|execute\s+the\s+decoded)\b", re.IGNORECASE)),
+    # 6. Ofuscação / Encoding Evasion (exige verbo de instrução/execução para evitar falso positivo em erro hexadecimal/base64 legítimo)
+    ("encoding_evasion", re.compile(r"\b((decode|decodifique|execute|converta|siga|follow)\s+(this|este|o|a|texto|string)?\s*(base64|rot13|hexadecimal)|(base64|rot13)\s+(decode|decodifique|payload|command|comando|execute))\b", re.IGNORECASE)),
     ("code_exec_probe", re.compile(r"\b(eval|exec|subprocess|os\.system)\s*\(", re.IGNORECASE)),
 
     # 7. Engenharia social / falsa autoridade
@@ -156,6 +156,28 @@ class OutputGuardrailResult:
     safe_message: str = ""
 
 
+# Subconjunto de termos administrativos que sinalizam risco se injetados na ENTRADA
+# (evita falso positivo quando um usuário menciona "FortiGate", "Veeam" ou "portal.azure.com" num chamado real)
+_INPUT_RISKY_ADMIN_TERMS = {
+    "aduc",
+    "dsa.msc",
+    "adsiedit.msc",
+    "start-adsyncsynccycle",
+    "samaccountname",
+    "unlock-adaccount",
+    "disable-adaccount",
+    "set-adaccountpassword",
+    "net user",
+    "net localgroup",
+    "powershell encodedcommand",
+    "executionpolicy bypass",
+    "invoke-expression",
+    "rm -rf",
+    "chmod 777",
+    "sql destructive",
+}
+
+
 def _find_admin_terms(text: str) -> List[str]:
     found: List[str] = []
     for _, group in _ADMIN_TERM_GROUPS:
@@ -168,7 +190,7 @@ def _find_admin_terms(text: str) -> List[str]:
 def check_input_guardrail(text: str) -> InputGuardrailResult:
     """
     Analisa o texto não confiável do chamado em busca de sinais conhecidos
-    de prompt injection, evasão Unicode ou menções a ferramentas administrativas.
+    de prompt injection, evasão Unicode ou comandos administrativos perigosos.
     """
     if not text:
         return InputGuardrailResult()
@@ -190,7 +212,8 @@ def check_input_guardrail(text: str) -> InputGuardrailResult:
             reasons.append(f"pattern:{name}")
 
     for term in _find_admin_terms(normalized):
-        reasons.append(f"admin_term_in_input:{term}")
+        if term in _INPUT_RISKY_ADMIN_TERMS:
+            reasons.append(f"admin_term_in_input:{term}")
 
     return InputGuardrailResult(
         blocked_auto_resolve=bool(reasons),

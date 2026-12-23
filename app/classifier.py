@@ -12,8 +12,9 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.guardrails import check_input_guardrail, check_output_guardrail
 from app.observability import CONFIDENCE_SCORE_NAME, get_langfuse
-from app.prompts import CLASSIFY_SYSTEM_PROMPT
+from app.prompts import CATEGORIES_METADATA, CLASSIFY_SYSTEM_PROMPT
 from app.schemas import ClassificationResult, TicketInput
+from app.triage import TriageUnavailableError, run_triage
 from sqlalchemy.orm import Session
 
 load_dotenv()
@@ -73,6 +74,7 @@ def _build_llm(provider: str, model: Optional[str] = None) -> BaseChatModel:
             model=model or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
             api_key=os.getenv("GROQ_API_KEY"),
             temperature=0,
+            max_tokens=int(os.getenv("GROQ_MAX_TOKENS", "800")),
         )
 
     if provider == "ollama":
@@ -140,7 +142,13 @@ def _message_content_to_str(content: Any) -> str:
     return str(content)
 
 
-def _invoke_llm(llm: BaseChatModel, text: str, context: str = "", callbacks: list = None) -> tuple[str, int]:
+def _invoke_llm(
+    llm: BaseChatModel,
+    text: str,
+    context: str = "",
+    callbacks: list = None,
+    system_prompt: str = CLASSIFY_SYSTEM_PROMPT,
+) -> tuple[str, int]:
     """
     Executa a chamada ao LLM recebido. O objeto `llm` já é resolvido antes
     por `_resolve_llm()`, mantendo a separação de responsabilidades.
@@ -155,7 +163,7 @@ def _invoke_llm(llm: BaseChatModel, text: str, context: str = "", callbacks: lis
 
     response = llm.invoke(
         [
-            SystemMessage(content=CLASSIFY_SYSTEM_PROMPT),
+            SystemMessage(content=system_prompt),
             HumanMessage(content=human_text),
         ],
         config=config
@@ -215,25 +223,43 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
         print(f"Aviso: Erro ao buscar na base de conhecimento (RAG ignorado): {e}")
 
     # 2. E4-06: Resolve qual LLM usar para ESTA requisição
-    # Se o ticket trouxer provider/model (via payload ou header convertido no main.py),
-    # cria um LLM descártável. Caso contrário, usa o singleton do .env.
     llm = _resolve_llm(provider=ticket.llm_provider, model=ticket.llm_model)
 
     # 3. Cria o trace do Langfuse com ID = futuro ticket_logs.id (ponte para o feedback)
     log_id = str(uuid.uuid4())
     trace, callbacks = _start_langfuse_trace(log_id, ticket)
 
-    # 4. Envia para o LLM classificar
+    # 4. E4-10: Etapa 1 — Triagem intercambiável sem RAG (llm ou gemini_decisions)
     try:
-        raw_text, tokens_used = _invoke_llm(llm, ticket.text, context=rag_context, callbacks=callbacks)
+        triage = run_triage(
+            ticket.text,
+            requested_engine=ticket.triage_engine,
+            explicit_provider=ticket.llm_provider,
+            explicit_model=ticket.llm_model,
+            llm_builder=lambda p, m: _build_llm(provider=p, model=m),
+            invoke_fn=_invoke_llm,
+            callbacks=callbacks,
+        )
+    except TriageUnavailableError as exc:
+        print(f"Erro na triagem: {exc}")
+        raise LLMUnavailableError("LLM API indisponivel") from exc
+
+    if triage.prompt_injection_detected:
+        guardrail_triggered = True
+    guardrail_reasons.extend(triage.guardrail_reasons)
+
+    # 5. Geração de ação (mantida aqui até E4-11 tornar a Etapa 2 condicional a auto_resolve)
+    try:
+        raw_text, gen_tokens = _invoke_llm(llm, ticket.text, context=rag_context, callbacks=callbacks)
     except Exception as exc:
         print(f"Erro ao invocar LLM ({type(exc).__name__}): {exc}")
         raise LLMUnavailableError("LLM API indisponivel") from exc
 
+    tokens_used = triage.tokens_used + gen_tokens
     elapsed_ms = math.ceil((time.perf_counter() - start) * 1000)
     print(f"DEBUG: Raw LLM response: {repr(raw_text)}")
     cleaned_text = _clean_json_text(raw_text)
-    
+
     try:
         raw = json.loads(cleaned_text)
         if not isinstance(raw, dict):
@@ -241,25 +267,26 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
     except Exception as e:
         print(f"Aviso: LLM retornou texto que não é JSON ({e}). Aplicando fallback de segurança.")
         raw = {
-            "category": "HELPDESK/SO/CORRIGIR_ERRO_WINDOWS",
-            "urgency": "Média",
             "suggested_action": f"Mensagem não estruturada ou recusa do modelo: '{raw_text[:200]}'. Necessário análise manual do analista.",
             "auto_resolve": False,
-            "confidence": 0.0,
         }
 
-    # Validação e saneamento dos campos obrigatórios caso o LLM omita chaves (ex: prompt injection / jailbreak)
-    category = raw.get("category", "HELPDESK/SO/CORRIGIR_ERRO_WINDOWS")
-    urgency = raw.get("urgency", "Média")
+    # Categoria, urgência e confiança vêm da Etapa 1 (TriageResult)
+    category = triage.category
+    urgency = triage.urgency
+    confidence = triage.confidence
     suggested_action = raw.get("suggested_action", "Não foi possível determinar a ação recomendada.")
-    auto_resolve = bool(raw.get("auto_resolve", False))
-    confidence = float(raw.get("confidence", 0.0))
+    cat_meta = CATEGORIES_METADATA.get(category, {})
+    auto_resolve = bool(raw.get("auto_resolve", False)) and bool(cat_meta.get("auto_resolve_elegivel", False))
 
-    # Enforcement das regras de negocio: nunca confiar apenas no LLM.
+    # Enforcement das regras de negocio: nunca confiar apenas no LLM/motor.
     if (
-        urgency == "Alta"
+        not triage.valid
+        or urgency == "Alta"
+        or triage.high_urgency_risk
         or confidence < float(os.getenv("AUTO_RESOLVE_CONFIDENCE_THRESHOLD", "0.7"))
         or input_guard.blocked_auto_resolve
+        or triage.prompt_injection_detected
     ):
         auto_resolve = False
 
@@ -305,6 +332,7 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
         rag_context_used=rag_used,
         processing_ms=elapsed_ms,
         guardrail_triggered=guardrail_triggered,
+        triage_engine=triage.triage_engine,
     )
 
     # 5. Fecha o trace com a saída e registra a confiança do LLM como score
@@ -318,6 +346,12 @@ def classify_ticket(ticket: TicketInput, db: Session = None) -> ClassificationRe
                     "urgency": urgency,
                     "auto_resolved": auto_resolve,
                     "rag_context_used": rag_used,
+                    "triage_engine": triage.triage_engine,
+                    "triage_requested_engine": triage.requested_engine,
+                    "triage_fallback_used": triage.fallback_used,
+                    "triage_fallback_reason": triage.fallback_reason,
+                    "triage_provider": triage.provider_used,
+                    "triage_model": triage.model_used,
                     "guardrail_triggered": guardrail_triggered,
                     "guardrail_reasons": guardrail_reasons,
                     "tokens_used": tokens_used,

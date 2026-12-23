@@ -54,5 +54,5 @@ def test_ticket_log_saved_in_database(db_session):
         assert db_log.urgency == "Baixa"
         assert db_log.auto_resolved is True
         assert db_log.suggested_action == "Acesse aka.ms/ssprsetup"
-        assert db_log.tokens_used == 150
+        assert db_log.tokens_used == 300  # E4-10: Etapa 1 (150) + Etapa 2 (150)
         assert db_log.processing_ms > 0

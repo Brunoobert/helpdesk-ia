@@ -17,6 +17,8 @@ class TicketInput(BaseModel):
     # E4-06: Override dinâmico de modelo por requisição (payload ou header X-LLM-Provider/X-LLM-Model)
     llm_provider: Optional[str] = None  # "gemini" | "groq" | "ollama" — fallback para LLM_PROVIDER do .env
     llm_model: Optional[str] = None     # modelo específico — fallback para *_MODEL do .env
+    # E4-10: Override explícito do motor de triagem (payload ou header X-Triage-Engine)
+    triage_engine: Optional[Literal["llm", "gemini_decisions"]] = None
 
 
 class ClassificationResult(BaseModel):
@@ -30,6 +32,8 @@ class ClassificationResult(BaseModel):
     processing_ms: int
     # E4-09: True quando guardrail determinístico de entrada ou saída foi acionado
     guardrail_triggered: bool = False
+    # E4-10: Motor de triagem efetivamente utilizado ("llm" | "gemini_decisions")
+    triage_engine: str = "llm"
 
     @field_validator("category")
     @classmethod

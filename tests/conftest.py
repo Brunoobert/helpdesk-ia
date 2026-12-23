@@ -27,6 +27,13 @@ def override_get_db():
 app.dependency_overrides[get_db] = override_get_db
 
 @pytest.fixture(autouse=True)
+def isolate_unit_triage_engine(request, monkeypatch):
+    """Garante que testes unitarios (nao-integration) rodem offline com TRIAGE_ENGINE='llm'."""
+    if not request.node.get_closest_marker("integration"):
+        monkeypatch.setenv("TRIAGE_ENGINE", "llm")
+
+
+@pytest.fixture(autouse=True)
 def rate_limit_guard(request):
     yield
     if request.node.get_closest_marker("integration"):
