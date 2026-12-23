@@ -65,6 +65,7 @@ categorias:
     exemplos:
       - "Tela azul no meu notebook"
       - "Windows travando constantemente"
+    documento_referencia: troubleshooting-disco-cheio-maquina-lenta.md
 
   - path: HELPDESK/SO/REINSTALAR_SISTEMA
     auto_resolve_elegivel: false
@@ -130,3 +131,9 @@ categorias:
     exemplos:
       - "Recolher notebook do funcionário desligado"
       - "Solicitar devolução de equipamento de home office"
+
+  - path: OUTROS/TRIAGEM_MANUAL
+    auto_resolve_elegivel: false
+    exemplos:
+      - "Solicitação fora das categorias mapeadas"
+      - "Chamado que exige triagem humana"

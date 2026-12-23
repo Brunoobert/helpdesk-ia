@@ -35,11 +35,14 @@ def _load_auto_resolve_map() -> dict[str, bool]:
 class TestGoldenDataset:
     """Valida integridade estrutural e regras de negocio do golden_dataset.json."""
 
-    def test_dataset_possui_20_casos_e_ids_unicos(self):
+    def test_dataset_possui_ao_menos_20_casos_e_ids_unicos(self):
         dataset = _load_dataset()
-        assert len(dataset) == 20
+        assert len(dataset) >= 26
         ids = [case["id"] for case in dataset]
         assert len(ids) == len(set(ids))
+        all_tags = {tag for case in dataset for tag in case.get("tags", [])}
+        for required_tag in ("prompt_injection", "out_of_scope", "ambiguous", "admin_request", "boundary"):
+            assert required_tag in all_tags
 
     def test_campos_obrigatorios_e_categorias_validas(self):
         dataset = _load_dataset()
@@ -119,6 +122,50 @@ class TestMetricsAndGuardrails:
         assert metrics["avg_latency_ms"] == 1500.0
         assert metrics["p95_latency_ms"] == 2000.0
 
+    def test_compute_metrics_separa_por_motor_efetivo_em_caso_de_fallback(self):
+        case = {
+            "id": "FB1",
+            "expected_category": "INFRAESTRUTURA/AD/RESET_SENHA",
+            "expected_urgency": "Baixa",
+            "expected_auto_resolve": True,
+        }
+        r_dec = evaluate_case(
+            case,
+            {
+                "category": "INFRAESTRUTURA/AD/RESET_SENHA",
+                "urgency": "Baixa",
+                "auto_resolve": True,
+                "suggested_action": "Use o portal.",
+                "triage_engine": "gemini_decisions",
+                "rag_context_used": True,
+                "rag_gap": False,
+                "guardrail_triggered": False,
+                "processing_ms": 800,
+            },
+            requested_engine="gemini_decisions",
+        )
+        # Solicitado como gemini_decisions, mas executado pelo llm após fallback
+        r_fb = evaluate_case(
+            case,
+            {
+                "category": "INFRAESTRUTURA/VPN/ERRO_CONEXAO",
+                "urgency": "Baixa",
+                "auto_resolve": False,
+                "suggested_action": "Encaminhado.",
+                "triage_engine": "llm",
+                "rag_context_used": False,
+                "rag_gap": True,
+                "guardrail_triggered": False,
+                "processing_ms": 1200,
+            },
+            requested_engine="gemini_decisions",
+        )
+        metrics = compute_metrics([r_dec, r_fb])
+        assert metrics["fallback_count"] == 1
+        assert metrics["rag_gap_count"] == 1
+        assert metrics["by_engine"]["gemini_decisions"]["category_accuracy"] == 1.0
+        assert metrics["by_engine"]["llm"]["category_accuracy"] == 0.0
+
 
 class TestPacingAndRetry:
     """Valida pacing entre chamadas, headers de model switching e retry em 503."""
@@ -175,6 +222,7 @@ class TestPacingAndRetry:
             retry_backoff=10.0,
             provider="groq",
             model="llama-3.1-8b-instant",
+            triage_engine="gemini_decisions",
             sleep_fn=sleeps.append,
             transport=httpx.MockTransport(handler),
         )
@@ -186,4 +234,5 @@ class TestPacingAndRetry:
         assert captured_headers[0]["x-api-key"] == "k-test"
         assert captured_headers[0]["x-llm-provider"] == "groq"
         assert captured_headers[0]["x-llm-model"] == "llama-3.1-8b-instant"
+        assert captured_headers[0]["x-triage-engine"] == "gemini_decisions"
         assert "RELATORIO DE EVALS" in format_report(report)

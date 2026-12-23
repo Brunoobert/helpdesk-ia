@@ -24,7 +24,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/json",
-        "body": "={\n  \"ticket_id\": \"TKT-N8N-001\",\n  \"text\": \"{{ $json.body.descricao_problema }}\",\n  \"source\": \"webhook\"\n}",
+        "body": "={{ JSON.stringify({ ticket_id: $json.body.ticket_id || ('TKT-N8N-' + $now.toMillis()), text: $json.body.descricao_problema, source: 'webhook' }) }}",
         "options": {},
         "sendHeaders": true,
         "headerParameters": {
@@ -68,7 +68,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { \"status\": \"Resolvido por IA\", \"solucao\": $json.suggested_action } }}",
+        "responseBody": "={{ { \"status\": \"Orientação de autoatendimento gerada pela IA\", \"solucao\": $json.suggested_action } }}",
         "options": {}
       },
       "id": "6d3ea747-8822-4ccb-88a4-ea0443fb79ab",
@@ -83,7 +83,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { \"status\": \"Escalado para Humano\", \"motivo\": \"Urgência Alta ou Baixa Confiança\", \"dados\": $json } }}",
+        "responseBody": "={{ { \"status\": \"Escalado para Humano\", \"motivo\": \"Encaminhado para atendimento humano conforme regras de triagem.\", \"dados\": $json } }}",
         "options": {}
       },
       "id": "1ad3c734-7a3c-42cc-a0f5-207a1bb507bc",

@@ -1,27 +1,93 @@
 # 📋 Spec — Help Desk IA com RAG, n8n e AWS
 
-> **Versão:** 1.7.3
-> **Status:** Etapa 4 e Etapa 4.1 Concluídas (E4-03 a E4-07 Concluídos)
-> **Última atualização:** 10/12/2026
+> **Versão:** 1.8.4
+> **Status:** Etapas 2, 3, 4, 4.1 e 4.2 Concluídas (E4-08 a E4-12 Concluídos — em validação manual na branch `feat/evolucao-arquitetura`)
+> **Última atualização:** 23/12/2026
 
 ---
 
 ## 1. Visão do Produto
 
-### O que é
-Um agente de IA que recebe chamados de suporte, classifica urgência e categoria, consulta uma base de conhecimento interna (RAG) com runbooks e histórico de chamados resolvidos, e resolve automaticamente casos simples — com observabilidade completa de custo e performance.
+### 1.1 Princípio central do produto
+O **HelpdeskIA** é **um sistema de triagem inteligente de chamados de suporte de TI que também oferece orientações de autoatendimento quando existe documentação suficiente e confiável para isso.**
 
-### Problema que resolve
-Chamados repetitivos consomem tempo do time de infra. Muitas resoluções já existem em runbooks e histórico, mas ficam em arquivos perdidos. O agente centraliza esse conhecimento e o aplica automaticamente.
+A proposta é combinar triagem inteligente, autoatendimento assistido fundamentado em runbooks internos e encaminhamento humano sempre que necessário — com observabilidade técnica de latência, tokens, custo e taxa de acerto.
 
-### O que não é
-- Não é um chatbot de atendimento ao cliente
-- Não substitui analistas para chamados complexos
-- Não treina modelos proprietários (usa LLMs via API)
+### 1.2 Responsabilidades principais
+
+#### Responsabilidade 1 — Triagem inteligente
+- Compreender o problema relatado pelo usuário.
+- Identificar a categoria utilizando exclusivamente a taxonomia existente em `config/categorias.yml`.
+- Identificar a urgência (`Alta`, `Média` ou `Baixa`).
+- Avaliar a elegibilidade para autoatendimento.
+- Direcionar o chamado para o fluxo adequado (autoatendimento assistido ou atendimento humano).
+
+#### Responsabilidade 2 — Orientação de autoatendimento
+- Consultar a base de conhecimento interna (runbooks no Qdrant).
+- Identificar instruções relevantes e suficientes para o problema.
+- Apresentar orientações simples, claras e compreensíveis ao usuário final.
+- Encaminhar para atendimento humano quando não houver documentação suficiente ou quando o problema exigir intervenção técnica.
+
+### 1.3 Semântica do campo `auto_resolve`
+O campo `auto_resolve` é mantido inalterado na API e na lógica de negócio, com definição canônica única em todo o sistema:
+- **`auto_resolve = true`** indica **exclusivamente** que o chamado é elegível para receber uma **orientação de autoatendimento** explicando ao usuário final como realizar determinado procedimento (ex.: como utilizar o portal de redefinição de senha).
+- **`auto_resolve = true` NÃO significa** que o sistema executou alguma operação administrativa (ex.: não reseta senhas no AD).
+- **`auto_resolve = true` NÃO significa** que o problema foi efetivamente resolvido ou que houve confirmação de resolução pelo usuário.
+- **`auto_resolve = false`** indica que o chamado deve ser encaminhado para atendimento humano (suporte N1/N2).
+
+### 1.4 Separação entre arquitetura interna e experiência do usuário
+
+A complexidade técnica interna do sistema **não deve ser exposta ao usuário final**.
+
+| Camada | Destinatário | Conteúdo |
+|---|---|---|
+| **Informações internas** | Integração (n8n), engenharia, observabilidade, auditoria e avaliação | Motor de triagem (`llm` / `gemini_decisions`), provider e modelo, `confidence`, resultado da consulta RAG (`rag_context_used`, `rag_gap`), chunks recuperados e versões, groundedness, falhas de API, fallbacks executados, `guardrail_triggered`, latência, tokens, custos, logs e traces do Langfuse. |
+| **Experiência do usuário final** | Solicitante do chamado | Mensagens simples, cordiais, objetivas e compreensíveis para pessoas sem conhecimento técnico de TI ou IA — apenas a orientação de autoatendimento ou o aviso de encaminhamento para o suporte. |
+
+O usuário final **não deve precisar conhecer** Gemini, Groq, Ollama, RAG, embeddings, `confidence`, thresholds, nomes internos de categorias (`INFRAESTRUTURA/AD/RESET_SENHA`), motores de classificação, guardrails ou estratégias de fallback.
+
+#### Exemplos de comunicação esperada *(referências ilustrativas, não textos obrigatoriamente fixos)*
+
+- **Caso 1 — Orientação disponível:**
+  > "Olá! Vou ajudar você a recuperar o acesso à sua conta.
+  >
+  > 1. Acesse a página de login da empresa.
+  > 2. Selecione a opção 'Esqueci minha senha'.
+  > 3. Siga as instruções recebidas no seu e-mail corporativo.
+  >
+  > Se não conseguir concluir o processo, podemos encaminhar sua solicitação para nossa equipe de suporte."
+
+- **Caso 2 — Documentação insuficiente:**
+  > "Não encontrei uma orientação segura para resolver esse problema neste momento.
+  >
+  > Vou encaminhar sua solicitação para nossa equipe de suporte, que poderá analisar o caso e ajudar você."
+
+- **Caso 3 — Falha temporária do serviço:**
+  > "Não foi possível processar sua solicitação neste momento. Vamos encaminhá-la para atendimento da equipe de suporte."
+
+#### Regras de comunicação com o usuário final
+1. Não apresentar informações técnicas internas ao usuário.
+2. Não exibir `confidence`, nomes de modelos/providers ou detalhes de RAG.
+3. Não afirmar que o problema foi resolvido apenas porque uma orientação foi enviada.
+4. Não apresentar instruções sem fundamentação na documentação interna.
+5. Não utilizar mensagens como `"Resolvido por IA"` quando o sistema apenas forneceu uma orientação.
+6. Utilizar linguagem cordial, simples, direta e não excessivamente formal.
+
+### 1.5 Limites do produto (o que o HelpdeskIA NÃO é)
+- Não é um chatbot genérico de atendimento ao cliente.
+- Não é um agente autônomo que executa operações administrativas em sistemas corporativos.
+- Não promete resolver todos os problemas nem substitui analistas humanos em chamados complexos.
+- Não é uma arquitetura multiagente complexa com agentes autônomos independentes ou memória compartilhada.
+- Não inventa procedimentos nem preenche lacunas com conhecimento genérico quando não encontra documentação.
+- Não treina modelos proprietários (consome LLMs e modelos de decisão via API).
 
 ---
 
 ## 2. Arquitetura
+
+### Visão geral da arquitetura
+
+A arquitetura evolui de uma chamada única (v1, **implementada hoje** em `app/classifier.py`) para um **processamento em etapas com responsabilidades especializadas e motores intercambiáveis** (Etapa 4.2, **planejada**, ADR-008). A motivação pedagógica de estudar padrões de agentes de IA é preservada por meio da separação de papéis (triagem vs. recuperação/geração fundamentada), mantendo a simplicidade adequada a um MVP.
 
 ```
 [Fonte do chamado]
@@ -29,164 +95,169 @@ Chamados repetitivos consomem tempo do time de infra. Muitas resoluções já ex
         │
         ▼
 [Orquestrador — n8n]
-  Recebe, formata e roteia
+  Recebe, formata, chama a API e exibe mensagem adequada ao usuário
         │
         ▼
 [Agente Python — FastAPI]
-  Classifica + consulta RAG + decide ação
+  Guardrails determinísticos + Etapa 1 (Triagem intercambiável)
+  + Etapa 2 condicional (RAG no Qdrant + Geração fundamentada)
         │
    ┌────┴────┐
    ▼         ▼
-[Qdrant]  [LLM API]
-Vector DB  Gemini / Groq / Ollama
+[Qdrant]  [LLM / Decision API]
+Vector DB  Groq → Gemini → Ollama (configurável) | gemini_decisions
         │
         ▼
-[LangFuse]
-  Observabilidade e custo
+[PostgreSQL + LangFuse]
+  Persistência de logs + Observabilidade e auditoria
         │
         ▼
-[Ação]
-  Resolver automaticamente OU notificar humano
+[Saída / Roteamento]
+  Orientação de autoatendimento (auto_resolve=true)
+  OU Encaminhamento para atendimento humano (auto_resolve=false)
 ```
 
 ### Serviços e responsabilidades
 
 | Serviço | Responsabilidade | Onde roda |
 |---|---|---|
-| FastAPI | API do agente | Docker / ECS |
-| Qdrant | Banco vetorial para RAG | Docker / ECS |
-| n8n | Orquestração de fluxos | Docker / ECS |
-| LangFuse | Observabilidade de LLM | Docker local (v1) |
-| PostgreSQL | Metadados e logs | Docker local / RDS |
-| S3 | Storage dos documentos | AWS |
-| GitHub Actions | CI/CD | GitHub |
+| FastAPI | API do agente (`app/main.py`) — expõe dados técnicos para integração/observabilidade e orientações para o fluxo | Docker / AWS EC2 (Etapa 5) |
+| Qdrant | Banco vetorial para RAG (`app/rag.py`, `Distance.COSINE`, 3072 dims) | Docker / Qdrant Cloud Free (Etapa 5) |
+| n8n | Orquestração de fluxos (`n8n/flows/workflow_classificacao.json`) e mediação da mensagem apresentada ao usuário | Docker / AWS EC2 (Etapa 5) |
+| LangFuse | Observabilidade de LLM, spans, fallbacks e scores (`app/observability.py`) | Docker local v2.36.0 / Langfuse Cloud Free (Etapa 5) |
+| PostgreSQL | Persistência de logs (`ticket_logs`) e base do Langfuse | Docker local / AWS EC2 (Etapa 5) |
+| S3 | Storage/backup de documentos e dumps | AWS (Etapa 5 — planejado) |
+| GitHub Actions | CI/CD | GitHub (Etapa 5 — planejado) |
 
 ### Decisões de arquitetura
 
-| Decisão | Escolha | Alternativa descartada | Motivo |
+| Decisão | Escolha | Alternativa descartada | Motivo / Estado real no código |
 |---|---|---|---|
-| Vector DB | Qdrant | Pinecone | Self-hosted, sem custo por requisição |
-| Orquestração | n8n | Airflow | Já tenho experiência, mais visual |
-| Observabilidade | LangFuse | Phoenix | Open source, self-hosted via Docker local |
-| Banco / ORM | PostgreSQL + SQLAlchemy | Psycopg2 puro | Persistência de logs estruturada de forma simples |
-| Parser PDF | pdfplumber | PyPDF2 | Extração mais robusta de texto |
-| Cloud | AWS | GCP | Maior demanda no mercado BR |
-| LLM | Configurável via `LLM_PROVIDER` | Provider único hardcoded | Gemini em produção; Groq em dev; Ollama offline/local |
-| Embeddings | Google `text-embedding-004` | sentence-transformers | Gratuito no free tier, sem dependência de GPU local. Configurável via `EMBEDDING_PROVIDER` |
-| Taxonomia de categorias | Hierárquica em `config/categorias.yml` | Categorias flat fixas no código | Categorias em paths estruturados (AREA/SUBAREA/ACAO). Permite alinhar classificação e RAG |
+| Vector DB | Qdrant | Pinecone | Self-hosted, sem custo por requisição (`Distance.COSINE`, 3072 dims). **Implementado.** |
+| Orquestração | n8n | Airflow | Visual e ágil para webhooks. **Implementado** (`workflow_classificacao.json`). |
+| Observabilidade | LangFuse v2.36.0 | Phoenix | Open source, self-hosted via Docker local apenas com PostgreSQL. **Implementado.** |
+| Banco / ORM | PostgreSQL + SQLAlchemy | Psycopg2 puro | Persistência estruturada em `ticket_logs` (`app/models.py`). **Implementado.** |
+| Parser PDF | `pdfplumber` | PyPDF2 | Extração mais robusta de texto em `app/rag.py`. **Implementado.** |
+| Cloud | AWS (Free Tier híbrido) | GCP | Maior demanda de mercado (ADR-007). **Planejado (Etapa 5).** |
+| Providers de LLM | Cadeia configurável (prioridade padrão desejada: `Groq → Gemini → Ollama`) + Model Switching por requisição (`E4-06`) | Provider único hardcoded | `LLM_PROVIDER` e overrides `X-LLM-Provider`/`X-LLM-Model` **implementados** em `app/classifier.py`; cadeia ordenada de fallback de providers **planejada/pendente de validação** (Seção 5.4). |
+| Embeddings | Google `models/gemini-embedding-001` (3072 dim) | `text-embedding-004` (erro 404 na Etapa 2) / `sentence-transformers` | **Implementado hardcoded** em `app/rag.py` via `GoogleGenerativeAIEmbeddings`. *(Seleção via `EMBEDDING_PROVIDER` não implementada no código atual.)* |
+| Taxonomia de categorias | Hierárquica em `config/categorias.yml` | Categorias flat fixas no código | 21 paths (`AREA/SUBAREA/ACAO`), validados via Pydantic em `app/schemas.py`. **Implementado.** |
+| Motores de Triagem (Etapa 1) | Strategy Pattern com 2 motores: `llm` e `gemini_decisions` (`gemini-decision-2` via REST `v1beta`), com fallback controlado e rastreável | Chamada monolítica única | Separa triagem de geração, reduz tokens por chamada, permite comparação entre abordagens e contingência rastreável (ADR-008). Acesso ao `gemini-decision-2` no Free Tier validado via `httpx`. **Planejado (Etapa 4.2 — E4-10).** |
 
 ### Decisão técnica — Taxonomia hierárquica e Embeddings (Etapa 2)
 
-**Status:** Planejado para Etapa 2.
+**Status:** ✅ Concluído (implementado na Etapa 2; versionamento de chunks adicionado na Etapa 4.1).
 
-**Decisões tomadas:**
-1. **Taxonomia Hierárquica:** Substituir categorias flat ("Rede", "Acesso", "Hardware"...) por paths hierárquicos no formato `AREA/SUBAREA/ACAO`, configurados via `config/categorias.yml`.
-2. **Embeddings Provider:** Separação das chamadas de LLM e embeddings. Uso padrão do Google `gemini-embedding-001` (3072 dim), substituindo o planejado `text-embedding-004` que não funcionou.
-3. **RAG e Contexto:** A busca vetorial utiliza um particionamento inteligente em duas etapas para documentos (800 chars / 100 overlap). Para `.md`, aplica-se o `MarkdownHeaderTextSplitter` para preservar seções (garantindo que passos de troubleshooting não sejam cortados), fazendo fallback no `RecursiveCharacterTextSplitter`. Metadados estruturais como `secao` e `subsecao` são anexados nativamente a cada chunk no Qdrant.
-4. **Base Sintética:** Documentos gerados por IA mantidos em `docs/knowledge_base/` simulando casos reais.
-5. **Critério de Auto-resolução (`auto_resolve_elegivel`):** Definido como `true` **SOMENTE** se:
-   - O usuário comum (sem privilégio admin) consegue seguir o passo a passo sozinho.
-   - Há baixo risco — errar não causa impacto grande.
-   - O agente orienta com instruções — não executa nada diretamente no sistema.
+**Decisões efetivadas no código:**
+1. **Taxonomia Hierárquica:** 21 paths no formato `AREA/SUBAREA/ACAO` em `config/categorias.yml`, carregados via PyYAML em `app/prompts.py` e validados pelo `field_validator` de `ClassificationResult` e `FeedbackInput` em `app/schemas.py`.
+2. **Embeddings:** Uso de `models/gemini-embedding-001` (3072 dimensões, `Distance.COSINE`) em `app/rag.py`, substituindo o `text-embedding-004` inicialmente previsto (erro 404 na Etapa 2). `EMBEDDING_PROVIDER` ainda não está implementado.
+3. **Chunking no RAG (`app/rag.py`):** Para `.md`, aplica `MarkdownHeaderTextSplitter` (`##` → `secao`, `###` → `subsecao`) seguido de `RecursiveCharacterTextSplitter` (800 caracteres / 100 overlap). Para `.pdf` e `.txt`, usa `RecursiveCharacterTextSplitter` diretamente.
+4. **Base de Documentos:** Runbooks mantidos em `docs/` (8 arquivos `.md` atualmente no repositório, ingeridos via `scripts/ingest.py` ou `POST /ingest`).
+5. **Critério de Elegibilidade para Autoatendimento (`auto_resolve_elegivel`):** Definido como `true` no YAML **somente** se:
+   - O usuário comum (sem privilégio administrativo) consegue seguir o passo a passo sozinho.
+   - Há baixo risco operacional — errar não causa impacto relevante.
+   - O agente apenas **orienta com instruções** — não executa alterações em sistemas.
 
-**Contrato do arquivo `config/categorias.yml`:** cada entrada deve expor:
+**Contrato do arquivo `config/categorias.yml`:**
 
-| Campo | Tipo | Descrição |
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `path` | string | Sim | Caminho da categoria (ex.: `INFRAESTRUTURA/VPN/ERRO_CONEXAO`) |
+| `exemplos` | lista de strings | Sim | Exemplos de chamados típicos da categoria |
+| `auto_resolve_elegivel` | bool | Sim | Se a categoria é elegível para receber orientação de autoatendimento |
+| `documento_referencia` | string | Opcional | Nome do arquivo `.md` correspondente em `docs/` (ex.: `manual_vpn.md`). *Nem todas as 21 categorias possuem este campo preenchido atualmente.* |
+
+---
+
+## Etapa 2 — RAG e Taxonomia (Concluída)
+
+| ID | Tarefa | Prioridade | Status | Notas |
+|---|---|---|---|---|
+| E2-01 | Implementar RAG com Qdrant | Alta | ✅ Concluído | Ingestão em `app/rag.py` com `pdfplumber` e splitters; embeddings `models/gemini-embedding-001` (3072 dim) |
+| E2-02 | **Taxonomia configurável e hierárquica** | Alta | ✅ Concluído | `config/categorias.yml` com 21 paths validados via Pydantic (`app/schemas.py`). *Busca atual filtra apenas `is_active=True`; busca em duas fases (`documento_referencia` → busca geral) planejada em E4-11.* |
+
+---
+
+## Etapa 3 — Orquestração com n8n (Concluída)
+
+**Objetivo:** Usar o n8n como camada de orquestração — recebendo chamados via webhook, acionando a API FastAPI e devolvendo comunicação adequada ao usuário ou encaminhamento humano.
+
+| ID | Tarefa | Prioridade | Status | Notas |
+|---|---|---|---|---|
+| E3-01 | Container do n8n | Alta | ✅ Concluído | Adicionado ao `docker-compose.yml` na porta `5678` |
+| E3-02 | Fluxo Principal | Alta | ✅ Concluído | `n8n/flows/workflow_classificacao.json`: Webhook → `POST /classify` → If (`auto_resolve == true`) |
+| E3-03 | Resposta de Autoatendimento | Média | ✅ Concluído *(ajuste documental pendente no workflow)* | Mock via Respond to Webhook quando `auto_resolve=true`. **Correção pendente no workflow n8n:** substituir o texto `"Resolvido por IA"` por comunicação equivalente a `"Orientação de autoatendimento gerada pela IA"` (ver Seção 1.4). |
+| E3-04 | Alerta / Encaminhamento Humano | Média | ✅ Concluído | Mock via Respond to Webhook para escalonamento humano |
+
+---
+
+## Etapa 4 — Observabilidade e Persistência (Concluída)
+
+| ID | Tarefa | Prioridade | Status | Notas |
+|---|---|---|---|---|
+| E4-01 | Persistência `TicketLog` | Média | ✅ Concluído | PostgreSQL + SQLAlchemy (`app/models.py`), tabela `ticket_logs` |
+| E4-02 | Traces LangFuse | Alta | ✅ Concluído | Langfuse v2.36.0 integrado ao PostgreSQL (`app/observability.py`) |
+
+---
+
+## Etapa 4.1 — Observabilidade, Feedback Humano, Evals e Segurança de Borda (Concluída)
+
+**Objetivo:** Elevar a maturidade de LLMOps adicionando auditoria temporal de chunks, coleta de feedback humano (**Human-in-the-Loop**), suíte automatizada de avaliação com controle de rate limit, troca dinâmica de modelos e autenticação de borda.
+
+| ID | Tarefa | Prioridade | Status | Notas |
+|---|---|---|---|---|
+| E4-03 | **Versionamento & Auditoria Temporal no RAG** | Alta | ✅ Concluído | `app/rag.py`: chunks com `is_active`, `version` e `created_at`. Pré-filtro `is_active=True` no Qdrant (ADR-005) |
+| E4-04 | **Feedback Humano (Human-in-the-Loop)** | Média | ✅ Concluído | `POST /feedback` (`app/feedback.py`): atualiza `correct_classification` no PostgreSQL e registra score `user_feedback` (`1.0`/`0.0`) no trace do Langfuse (`ticket_logs.id == trace.id`) |
+| E4-05 | **Golden Dataset & Evals com Pacing de Rate Limit** | Alta | ✅ Concluído | `tests/golden_dataset.json` (20 casos iniciais), `evals/run_evals.py` com pacing/backoff e checagem de vazamento admin, e testes em `tests/test_evals.py` |
+| E4-06 | **Troca Dinâmica de Modelo (Model Switching)** | Média | ✅ Concluído | Headers opcionais `X-LLM-Provider` / `X-LLM-Model` ou campos no payload para alternar modelos sem alterar `.env` |
+| E4-07 | **Autenticação de Borda via API Key** | Média | ✅ Concluído | `X-API-Key` com `secrets.compare_digest` em `app/auth.py` nos endpoints operacionais (ADR-006) |
+
+---
+
+## Etapa 4.2 — Evolução Arquitetural v2 (Processamento em Etapas, Motores Intercambiáveis e RAG Fundamentado)
+
+**Objetivo:** Evoluir o processamento para **2 etapas com responsabilidades especializadas**, mantendo Strategy Pattern para os dois motores (`llm` e `gemini_decisions`) com fallback controlado e rastreável, defesa em profundidade sem LLM extra de guardrail, busca RAG específica seguida de busca geral e geração condicionada à suficiência documental (ADR-008).
+
+| ID | Tarefa | Prioridade | Status | Escopo e Responsabilidades |
+|---|---|---|---|---|
+| E4-08 | **Especificação v1.8.x & ADR-008** | Alta | ✅ Concluído | Alinhamento de produto, experiência do usuário, política de fallback de motores/providers, contrato `TriageResult`, política de RAG, matriz de falhas, reconciliação do roadmap e ADR-008 |
+| E4-09 | **Guardrails Determinísticos e Schemas Aditivos** | Alta | ✅ Concluído | Implementar `app/guardrails.py` (validações determinísticas de entrada e saída); preservar separação entre `SystemMessage` e `HumanMessage`; adicionar e preencher o campo `guardrail_triggered` em `app/schemas.py` e no fluxo; garantir que o acionamento de guardrails impeça autoatendimento quando necessário |
+| E4-10 | **Motores de Triagem Intercambiáveis** | Alta | ✅ Concluído | Implementar `app/triage.py` com Strategy Pattern (`llm` enxuto e `gemini_decisions` usando `gemini-decision-2` via REST `v1beta`/`httpx`, incluindo check `noul` de *prompt injection* na mesma chamada e tratamento de `200` sem `answers`); definir contrato `TriageResult`; implementar seleção por configuração e requisição (`X-Triage-Engine` e `triage_engine`); implementar fallback controlado entre motores com registro na observabilidade; preencher `triage_engine` na resposta |
+| E4-11 | **RAG Controlado e Geração Fundamentada** | Alta | ✅ Concluído | Refinar `app/rag.py` para retornar identificadores (`point_id`, `chunk_index`) e metadados necessários; implementar estratégia de busca específica (`documento_referencia`) seguida de busca geral em documentos ativos; aplicar regra de suficiência documental; diferenciar e preencher `rag_context_used` e `rag_gap`; implementar geração condicional de orientação impedindo geração sem documentação suficiente; encaminhar para humano quando faltar documentação; registrar spans distintos de triagem e geração + chunks/versões utilizados no Langfuse |
+| E4-12 | **Golden Dataset, Evals e Testes v2** | Alta | ✅ Concluído | `tests/golden_dataset.json` ampliado (26 casos), `evals/run_evals.py` nas 5 dimensões com `--triage-engine` e agrupamento por motor efetivo (`by_engine`), unificação com `app/guardrails.py` e testes v2 passando |
+
+### Matriz de responsabilidade por campo e header (Etapa 4.2)
+
+> Diferenciação explícita entre a etapa que **declara** um campo no schema (quando aplicável) e a etapa responsável por **implementar e preencher sua lógica de negócio**:
+
+| Campo / Header | Etapa responsável (declaração + lógica de negócio) | Observação |
 |---|---|---|
-| `path` | string | Caminho da categoria (ex.: `INFRAESTRUTURA/VPN/ERRO_CONEXAO`) |
-| `exemplos` | lista de strings | Exemplos de chamados típicos da categoria |
-| `auto_resolve_elegivel` | bool | Se a categoria pode ser candidata a resolução automática |
-| `documento_referencia` | string | Arquivo .md da base de conhecimento correspondente |
-
-**Implementação prevista (Etapa 2):**
-
-- `app/prompts.py` carrega `config/categorias.yml` via **PyYAML**.
-- O schema `ClassificationResult` passa a usar `category: str` com um validator Pydantic (`field_validator`) validando contra os paths do YAML.
-- `app/rag.py` será responsável pelo Qdrant e chamadas de embeddings.
-
-**Exemplo ilustrativo `config/categorias.yml`:**
-
-```yaml
-categorias:
-  - path: INFRAESTRUTURA/VPN/ERRO_CONEXAO
-    exemplos:
-      - "VPN não conecta"
-      - "erro 800 na VPN"
-    auto_resolve_elegivel: false  # Usuário comum não entende o erro técnico
-    documento_referencia: manual_vpn.md
-  - path: INFRAESTRUTURA/AD/RESET_SENHA
-    exemplos:
-      - "Reset de senha do AD"
-    auto_resolve_elegivel: true  # Self-service via portal, sem admin
-    documento_referencia: reset_senha.md
-```
-
----
-
-## Etapa 2 — Backlog
-
-Tarefas planejadas para a segunda etapa (RAG + base de conhecimento). **Não implementar na Etapa 1.**
-
-| ID | Tarefa | Prioridade | Status | Notas |
-|---|---|---|---|---|
-| E2-01 | Implementar RAG com Qdrant | Alta | ✅ Concluído | Ingestão com `pdfplumber` e TextSplitter; embeddings `gemini-embedding-001` |
-| E2-02 | **Taxonomia configurável e hierárquica** | Alta | ✅ Concluído | `categorias.yml` com validação de path via Pydantic; busca RAG filtrada |
-
----
-
-## Etapa 3 — Orquestração com n8n
-
-**Objetivo:** Usar o n8n como camada de orquestração — recebendo chamados de fontes reais e roteando para o agente FastAPI.
-
-| ID | Tarefa | Prioridade | Status | Notas |
-|---|---|---|---|---|
-| E3-01 | Container do n8n | Alta | ✅ Concluído | Adicionar n8n ao `docker-compose.yml` e expor na porta 5678 |
-| E3-02 | Fluxo Principal | Alta | ✅ Concluído | Webhook -> POST `/classify` -> Switch de Decisão |
-| E3-03 | Ação Automática | Média | ✅ Concluído | Mock de resolução via n8n (ex: responder webhook) se `auto_resolve=true` |
-| E3-04 | Alerta Humano | Média | ✅ Concluído | Mock de notificação (ex: Telegram/Slack) para casos de urgência |
-
----
-
-## Etapa 4 — Observabilidade e Persistência (MLOps)
-
-**Objetivo:** Instrumentar o agente para registrar cada requisição com custo, latência e persistir histórico no banco.
-
-| ID | Tarefa | Prioridade | Status | Notas |
-|---|---|---|---|---|
-| E4-01 | Persistência `TicketLog` | Média | ✅ Concluído | Uso de PostgreSQL + SQLAlchemy, tabela `ticket_logs` persistindo histórico |
-| E4-02 | Traces LangFuse | Alta | ✅ Concluído | Langfuse v2.36.0 integrado diretamente ao PostgreSQL (sem necessidade de ClickHouse/Redis) |
-
----
-
-## Etapa 4.1 — Excelência em LLMOps & Avaliação Contínua
-
-**Objetivo:** Elevar a maturidade de MLOps/LLMOps do projeto adicionando auditoria temporal de embeddings, ciclo de feedback humano (Active Learning), suíte automatizada de testes/evals com controle de rate limit (Groq TPM) e alternância dinâmica de modelos sem reiniciar o servidor.
-
-| ID | Tarefa | Prioridade | Status | Notas |
-|---|---|---|---|---|
-| E4-03 | **Versionamento & Auditoria Temporal no RAG** | Alta | ✅ Concluído | `app/rag.py`: chunks com `is_active`, `version` e `created_at`. Pré-filtro no Qdrant HNSW (ADR-005) |
-| E4-04 | **Feedback Humano (Active Learning)** | Média | ✅ Concluído | `POST /feedback`: atualiza `correct_classification` no PostgreSQL e registra score `user_feedback` (1.0/0.0) no trace do Langfuse (`ticket_logs.id == trace.id`) |
-| E4-05 | **Golden Dataset & Evals com Pacing de Rate Limit** | Alta | ✅ Concluído | `tests/golden_dataset.json` (20 casos), `evals/run_evals.py` com pacing, retry/backoff, guardrail de vazamento admin e testes em `tests/test_evals.py` |
-| E4-06 | **Troca Dinâmica de Modelo (Model Switching)** | Média | ✅ Concluído | Header opcional `X-LLM-Provider` ou campo `llm_provider` no payload para alternar modelos em tempo de execução sem alterar `.env` |
-| E4-07 | **Autenticação de Borda via API Key** | Média | ✅ Concluído | `X-API-Key` nos endpoints operacionais do FastAPI e integração no nó HTTP do n8n (ADR-006) |
+| `guardrail_triggered` (response) | **E4-09** | Declarado em `ClassificationResult` com default `False` e preenchido por `app/guardrails.py` |
+| `triage_engine` (request e response) | **E4-10** | Na resposta, identifica o **motor efetivamente utilizado** na classificação final |
+| `X-Triage-Engine` (header HTTP) | **E4-10** | Override explícito do motor de triagem por requisição (`app/main.py` → `app/triage.py`). *Não pertence à E4-11.* |
+| `rag_gap` (response) | **E4-11** | Declarado em `ClassificationResult` com default `False` e preenchido pela etapa de RAG controlado |
+| `rag_context_used` (response) | **E4-11** *(semântica e uso consolidados)* | Já existe no schema v1; em E4-11 passa a refletir estritamente utilização efetiva de contexto na geração de autoatendimento |
 
 ---
 
 ## 3. Contratos de API
 
-Todos os endpoints operacionais (`/classify`, `/ingest`, `/feedback`) exigem cabeçalho de autenticação:
-`X-API-Key: <token>` (validado via secret configurado em variável de ambiente `API_AUTH_KEY`).
+Todos os endpoints operacionais (`POST /classify`, `POST /ingest`, `POST /feedback`) exigem `X-API-Key: <token>` (validado via `secrets.compare_digest` em `app/auth.py`). `GET /health` é público.
+
+> [!IMPORTANT]
+> **Separação API técnica vs. Usuário final:** Os campos técnicos retornados por `POST /classify` (`category`, `urgency`, `confidence`, `triage_engine`, `rag_context_used`, `rag_gap`, `guardrail_triggered`, `processing_ms`) destinam-se **exclusivamente à integração (n8n), roteamento e observabilidade**. O usuário final recebe apenas orientações simples de autoatendimento ou mensagens cordiais de encaminhamento (Seção 1.4).
 
 ### `POST /classify`
 
-Recebe o texto de um chamado e retorna classificação estruturada. Permite override dinâmico do modelo via headers ou payload sem alterar `.env`.
+Recebe o texto de um chamado e retorna classificação estruturada, decisão de elegibilidade para autoatendimento (`auto_resolve`) e orientação/encaminhamento.
 
 **Headers**
 ```http
 Content-Type: application/json
 X-API-Key: string (obrigatório)
-X-LLM-Provider: string (opcional: "groq" | "gemini" | "ollama" — fallback para LLM_PROVIDER do .env)
-X-LLM-Model: string (opcional: modelo específico — fallback para MODEL do .env)
+X-LLM-Provider: string (opcional — implementado E4-06: "groq" | "gemini" | "ollama")
+X-LLM-Model: string (opcional — implementado E4-06: modelo específico)
+X-Triage-Engine: string (opcional — planejado E4-10: "llm" | "gemini_decisions")
 ```
 
 **Request**
@@ -195,8 +266,9 @@ X-LLM-Model: string (opcional: modelo específico — fallback para MODEL do .en
   "ticket_id": "string",
   "text": "string",
   "source": "email | webhook | manual",
-  "llm_provider": "groq | gemini | ollama (opcional)",
-  "llm_model": "string (opcional)"
+  "llm_provider": "groq | gemini | ollama (opcional — implementado E4-06)",
+  "llm_model": "string (opcional — implementado E4-06)",
+  "triage_engine": "llm | gemini_decisions (opcional — planejado E4-10)"
 }
 ```
 
@@ -204,72 +276,54 @@ X-LLM-Model: string (opcional: modelo específico — fallback para MODEL do .en
 ```json
 {
   "ticket_id": "string",
-  "category": "INFRAESTRUTURA/VPN/ERRO_CONEXAO",
+  "category": "INFRAESTRUTURA/AD/RESET_SENHA",
   "urgency": "Alta | Média | Baixa",
   "suggested_action": "string",
   "auto_resolve": true,
   "confidence": 0.95,
   "rag_context_used": true,
-  "processing_ms": 1240
+  "processing_ms": 1240,
+  "triage_engine": "llm",
+  "rag_gap": false,
+  "guardrail_triggered": false
 }
 ```
+> **Retrocompatibilidade:** Os 8 primeiros campos já estão implementados em `app/schemas.py`. Os 3 campos aditivos serão introduzidos com valores padrão nas respectivas etapas (`guardrail_triggered` em E4-09, `triage_engine` em E4-10, `rag_gap` em E4-11), sem quebrar clientes existentes. Na resposta, `triage_engine` indica sempre o **motor efetivamente utilizado** (mesmo quando houver fallback de `gemini_decisions` para `llm`).
 
 **Erros**
 | Código | Motivo |
 |---|---|
 | 401 | API Key ausente ou inválida (`X-API-Key`) |
-| 422 | Campo obrigatório ausente ou tipo inválido / path de categoria inválido |
-| 503 | LLM API indisponível ou rate limit (TPM/RPM) excedido |
-| 500 | Erro interno |
+| 422 | Campo obrigatório ausente, tipo inválido ou `category` fora da taxonomia |
+| 503 | Todos os motores/providers aplicáveis indisponíveis ou rate limit não recuperável |
+| 500 | Erro interno não recuperável (com registro técnico e sem orientação inventada) |
 
 ---
 
 ### `POST /ingest`
 
-Recebe um documento (PDF ou TXT) e indexa no banco vetorial com versionamento temporal e soft invalidation (`is_active`).
+Recebe um documento (`.pdf`, `.md` ou `.txt`) e indexa no Qdrant com versionamento temporal e soft invalidation (`is_active`).
 
-**Headers**
-```http
-X-API-Key: string (obrigatório)
-```
+**Headers:** `X-API-Key: string (obrigatório)`
 
-**Request** — `multipart/form-data`
+**Request — `multipart/form-data` (implementação atual em `app/main.py:100-134`):**
 ```
-file: <arquivo PDF ou TXT>
-doc_type: "runbook" | "policy" | "resolved_ticket"
-path: "INFRAESTRUTURA/VPN/ERRO_CONEXAO"
+file: <arquivo .pdf, .md ou .txt até 10MB>
 ```
+> [!NOTE]
+> **Divergência documentada (código atual vs. previsão inicial):** Na implementação atual (`app/main.py` e `app/rag.py`), `POST /ingest` recebe apenas `file` (não recebe `doc_type` nem `path`) e retorna `{"message": "Arquivo '<filename>' processado e salvo na base de conhecimento com sucesso."}`. O retorno estruturado `{"doc_id", "chunks_indexed", "version"}` existe internamente em `ingest_document()` (`app/rag.py:219`), não exposto na rota HTTP no MVP atual.
 
-**Response 200**
-```json
-{
-  "doc_id": "string",
-  "chunks_indexed": 42,
-  "status": "success"
-}
-```
-
-**Erros**
-| Código | Motivo |
-|---|---|
-| 401 | API Key ausente ou inválida (`X-API-Key`) |
-| 415 | Formato de arquivo não suportado |
-| 413 | Arquivo maior que 10MB |
-| 500 | Falha ao gerar embeddings |
+**Erros:** `400` (nome inválido), `401` (API Key), `413` (> 10MB), `415` (formato não suportado), `500` (falha na ingestão/embeddings).
 
 ---
 
 ### `POST /feedback`
 
-Registra o feedback de um operador humano sobre a acurácia da classificação do chamado (Active Learning).
+Registra o feedback de um operador humano (**Human-in-the-Loop**) sobre a acurácia da classificação do chamado.
 
-**Headers**
-```http
-Content-Type: application/json
-X-API-Key: string (obrigatório)
-```
+**Headers:** `Content-Type: application/json`, `X-API-Key: string (obrigatório)`
 
-**Request**
+**Request:**
 ```json
 {
   "ticket_id": "string",
@@ -279,7 +333,7 @@ X-API-Key: string (obrigatório)
 }
 ```
 
-**Response 200**
+**Response 200:**
 ```json
 {
   "status": "feedback_recorded",
@@ -287,48 +341,71 @@ X-API-Key: string (obrigatório)
   "updated_at": "2026-10-07T15:25:56.214803Z"
 }
 ```
+> Aplicado à classificação **mais recente** do `ticket_id` em `ticket_logs` (`app/feedback.py:45-50`). `correct_category` (opcional) é validada contra `config/categorias.yml`. Comentários e categoria correta vão no comentário do score `user_feedback` no Langfuse; o PostgreSQL persiste apenas o booleano `correct_classification`.
 
-> O feedback é aplicado à classificação **mais recente** do `ticket_id`. `correct_category`, se informada, deve existir na taxonomia (`config/categorias.yml`).
-
-**Erros**
-| Código | Motivo |
-|---|---|
-| 401 | API Key ausente ou inválida (`X-API-Key`) |
-| 404 | Ticket ID não encontrado no banco de dados |
-| 422 | Payload inválido |
+**Erros:** `401`, `404` (`ticket_id` inexistente), `422` (payload inválido / categoria fora da taxonomia).
 
 ---
 
 ### `GET /health`
 
-Verifica se todos os serviços dependentes estão saudáveis (endpoint público / sem autenticação para probes de orquestração).
-
-**Response 200**
-```json
-{
-  "status": "ok",
-  "services": {
-    "qdrant": "ok",
-    "llm_api": "ok",
-    "langfuse": "ok",
-    "database": "ok"
-  }
-}
-```
+Endpoint público (sem autenticação) que verifica `qdrant`, `llm_api`, `langfuse` (presença de credencial) e `database` (`SELECT 1`), retornando `"status": "ok"` ou `"degraded"`.
 
 ---
 
-## 4. Schema de Dados
+## 4. Schema de Dados, Contrato `TriageResult` e Auditoria
 
-### Ticket (entrada)
+### 4.1 Contrato comum dos motores de triagem (`TriageResult` — planejado E4-10)
+
+Os dois motores da Etapa 1 (`llm` e `gemini_decisions`) devem produzir exatamente a mesma estrutura validável, permitindo que o restante do pipeline consuma o resultado sem depender da implementação interna de cada motor:
+
+```json
+{
+  "category": "INFRAESTRUTURA/AD/RESET_SENHA",
+  "urgency": "Média",
+  "confidence": 0.87,
+  "triage_engine": "llm"
+}
+```
+
+#### Regras de taxonomia
+- O motor deve utilizar **exclusivamente** as categorias definidas em `config/categorias.yml`.
+- É proibido inventar categorias, criar novas categorias automaticamente ou alterar a taxonomia durante a classificação.
+- Se não for possível identificar uma categoria válida da taxonomia, o chamado deve ser encaminhado para revisão humana (`auto_resolve=false`).
+- Novas categorias só podem ser adicionadas por meio de alteração técnica controlada em `config/categorias.yml`.
+
+#### Validação obrigatória do `TriageResult`
+- **Categoria inexistente ou fora da taxonomia:** resultado considerado inválido → nunca liberar autoatendimento; encaminhar para revisão humana.
+- **Urgência inválida (fora de `Alta`, `Média`, `Baixa`):** resultado inválido → não liberar autoatendimento; encaminhar para revisão humana.
+- **JSON inválido ou campo obrigatório ausente:** tentar recuperação controlada ou fallback; se não for possível obter contrato válido, encaminhar para atendimento humano.
+- **`confidence` ausente ou fora do intervalo `[0.0, 1.0]`:** não liberar autoatendimento; encaminhar para revisão humana.
+- O contrato deve ser estruturado e validável **independentemente do consumo de tokens** (sem prometer tecnicamente "zero tokens de saída" onde isso não esteja garantido pelo provedor/SDK).
+
+### 4.2 Schemas da API (`app/schemas.py`)
 
 ```python
 class TicketInput(BaseModel):
     ticket_id: str
-    text: str                          # Descrição do chamado
+    text: str
     source: Literal["email", "webhook", "manual"]
-    llm_provider: Optional[str] = None # Override dinâmico opcional ("gemini", "groq", "ollama")
-    llm_model: Optional[str] = None    # Override opcional de modelo específico
+    llm_provider: Optional[str] = None                                # Implementado (E4-06)
+    llm_model: Optional[str] = None                                   # Implementado (E4-06)
+    triage_engine: Optional[Literal["llm", "gemini_decisions"]] = None # Planejado (E4-10)
+
+
+class ClassificationResult(BaseModel):
+    ticket_id: str
+    category: str                      # Path hierárquico validado contra config/categorias.yml
+    urgency: Literal["Alta", "Média", "Baixa"]
+    suggested_action: str              # Orientação simples ao usuário (auto_resolve=true) ou encaminhamento (false)
+    auto_resolve: bool                 # True = elegível para orientação de autoatendimento (NÃO executa ação nem confirma resolução)
+    confidence: float                  # 0.0 a 1.0 — estimativa do próprio motor (avaliar separadamente por motor)
+    rag_context_used: bool             # Se contexto RAG foi efetivamente utilizado na geração
+    processing_ms: int
+    # Campos aditivos planejados (Etapa 4.2):
+    guardrail_triggered: bool = False  # E4-09
+    triage_engine: str = "llm"         # E4-10 — motor efetivamente utilizado
+    rag_gap: bool = False              # E4-11 — sem documentação suficiente para autoatendimento
 
 
 class FeedbackInput(BaseModel):
@@ -338,201 +415,320 @@ class FeedbackInput(BaseModel):
     notes: Optional[str] = None
 ```
 
-### ClassificationResult (saída do agente)
+### 4.3 Persistência (`TicketLogModel` em `app/models.py`) e Matriz de Auditoria
+
+A tabela `ticket_logs` no PostgreSQL possui hoje **12 colunas implementadas** (`app/models.py:6-20`). **Não serão adicionadas novas tabelas ou colunas no PostgreSQL sem necessidade demonstrada.**
 
 ```python
-class ClassificationResult(BaseModel):
-    ticket_id: str
-    category: str                      # Path hierárquico (ex: INFRAESTRUTURA/VPN/ERRO_CONEXAO) validado via field_validator
-    urgency: Literal["Alta", "Média", "Baixa"]
-    suggested_action: str              # Texto livre com ação recomendada
-    auto_resolve: bool                 # Se o agente pode resolver sozinho
-    confidence: float                  # 0.0 a 1.0
-    rag_context_used: bool             # Se consultou o vector DB
-    processing_ms: int
+class TicketLogModel(Base):
+    __tablename__ = "ticket_logs"
+
+    id = Column(String(36), primary_key=True)     # Mesmo UUID do trace no Langfuse
+    ticket_id = Column(String(100), nullable=False)
+    input_text = Column(Text, nullable=False)
+    category = Column(String(255), nullable=False)
+    urgency = Column(String(20), nullable=False)
+    suggested_action = Column(Text, nullable=True)
+    auto_resolved = Column(Boolean, default=False) # Armazena ClassificationResult.auto_resolve (elegibilidade/envio de autoatendimento; NÃO confirma resolução)
+    correct_classification = Column(Boolean, nullable=True)  # Preenchido via POST /feedback
+    tokens_used = Column(Integer, default=0)
+    cost_usd = Column(Numeric(10, 6), default=0.0) # Gravado como 0.0 atualmente; custo estimado no Langfuse
+    processing_ms = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
 ```
 
-### TicketLog (persiste no banco)
+**Onde cada dado de auditoria reside (existente vs. Etapa 4.2 vs. evolução futura):**
 
-```python
-class TicketLog(BaseModel):
-    id: str
-    ticket_id: str
-    input_text: str
-    category: str
-    urgency: str
-    suggested_action: str
-    auto_resolved: bool
-    correct_classification: Optional[bool]   # Feedback posterior
-    tokens_used: int
-    cost_usd: float
-    processing_ms: int
-    created_at: datetime
-```
+| Dado de auditoria | Estado atual (v1) | Etapa 4.2 (MVP — sem alterar schema do Postgres) | Evolução futura (pós-MVP) |
+|---|---|---|---|
+| `id` (`trace.id`), `ticket_id`, `input_text`, `category`, `urgency`, `suggested_action`, `auto_resolved`, `tokens_used`, `processing_ms`, `created_at` | ✅ PostgreSQL + Langfuse | Manter sem alteração | — |
+| `llm_provider`, `llm_model`, `rag_context_used`, `llm_confidence` | ✅ Langfuse | Manter no Langfuse (registrando provider/modelo efetivo) | Colunas dedicadas no Postgres se necessário para SQL |
+| Motor solicitado, motor efetivo (`triage_engine`), ocorrência e motivo de fallback, `guardrail_triggered`, `rag_gap` | ❌ Planejado | **Langfuse** (metadados + spans) e campos aditivos na resposta (`triage_engine`, `rag_gap`, `guardrail_triggered`) | Avaliar persistência em JSONB se houver demanda de consulta SQL |
+| IDs (`point_id`, `chunk_index`), `source`, `version` e `score` dos chunks recuperados | ⚠️ Parcial (`app/rag.py` não retorna `point_id`/`chunk_index`) | **E4-11:** retornar em `app/rag.py` e gravar no span `stage2_rag` do Langfuse | Persistência relacional/JSONB se exigida por compliance |
+| `embedding_model` (`models/gemini-embedding-001`) e `prompt_version` | ❌ Apenas no código | Registrar nos metadados dos spans no Langfuse | Gestão formal de versões de prompt |
+| `correct_category` e `notes` do `/feedback` | ⚠️ Apenas comentário no Langfuse | Manter no MVP | Colunas dedicadas em `ticket_logs` |
 
 ---
 
-## 5. Comportamento do Agente
+## 5. Comportamento do Agente, Fallbacks, Guardrails e RAG
 
-### Fluxo principal
+### 5.1 Fluxo atual implementado (v1 — `app/classifier.py`)
+1. Recebe o chamado em `POST /classify`.
+2. Consulta o Qdrant (`search_knowledge_base(ticket.text, top_k=2)`, `is_active=True`) e aceita chunks com `score > 0.50` (**valor experimental**). Se falhar, ignora o RAG (`rag_context_used=false`).
+3. Executa **1 chamada única ao LLM** (`CLASSIFY_SYSTEM_PROMPT` + chamado + contexto RAG).
+4. Aplica regras determinísticas: força `auto_resolve=false` se `urgency == "Alta"` ou `confidence < 0.7`.
+5. Persiste em `ticket_logs` e envia trace + score `llm_confidence` ao Langfuse.
 
+### 5.2 Fluxo alvo — Processamento em 2 Etapas (Etapa 4.2 — ADR-008)
 ```
-1. Receber chamado (texto)
-2. Primeira chamada LLM: Classificar urgência e path da categoria
-3. Buscar chunks similares no Qdrant (top 3) filtrando pelo path retornado
-4. Segunda chamada LLM (se auto_resolve=true e RAG houver contexto): Sugerir ação baseada no runbook
-5. Se auto_resolve = true E urgency != "Alta":
-     → Executar ação automática
-     → Logar como resolvido
-6. Senão:
-     → Retornar classificação para n8n
-     → n8n notifica humano responsável
-7. Persistir log no banco (PostgreSQL via SQLAlchemy)
-8. Enviar trace para LangFuse
+1. Receber chamado em POST /classify (conteúdo do chamado tratado como entrada não confiável)
+2. Camada determinística de entrada (E4-09):
+     → Verifica padrões conhecidos de risco/injeção; se detectar, marca guardrail_triggered=true e bloqueia auto_resolve
+3. Etapa 1 — Triagem sem RAG (span `stage1_triage`, E4-10):
+     → Executa motor selecionado (`llm` ou `gemini_decisions` com `gemini-decision-2`), aplicando política de fallback controlado (Seção 5.3)
+     → Se `gemini_decisions` sinalizar *prompt injection* (`noul`) ou retornar bloqueio de segurança (`prompt_feedback.block_reason` sem `answers`), marca `guardrail_triggered=true` e bloqueia `auto_resolve`
+     → Valida contrato `TriageResult` contra `config/categorias.yml`
+     → Registra motor solicitado, motor efetivo e eventual motivo de fallback no Langfuse
+4. Decisão determinística de elegibilidade para autoatendimento:
+     → candidato = auto_resolve_elegivel(category) AND urgency != "Alta" AND confidence >= threshold AND NOT guardrail_triggered
+5. Se candidato == False:
+     → NÃO consulta RAG (`rag_context_used=false`, `rag_gap=false`) nem aciona LLM gerador
+     → Retorna encaminhamento para atendimento humano
+6. Se candidato == True:
+     → Etapa 2A — Busca RAG controlada (span `stage2_rag`, E4-11):
+          • Fase 1: consulta filtrando `is_active=True AND source == documento_referencia` (se definido na categoria)
+          • Fase 2: se não encontrar documentação relevante (ou se `documento_referencia` não estiver preenchido), executa busca geral em documentos ativos (`is_active=True`)
+          • Avalia suficiência documental (threshold experimental `0.50`) e registra IDs (`point_id`, `chunk_index`), `source`, `version` e `score` no span
+          • Se não houver documentação suficiente ou houver falha na recuperação:
+               - Define `rag_gap=true`, `rag_context_used=false`, `auto_resolve=false`
+               - Encaminha para atendimento humano (com mensagem simples ao usuário e registro técnico interno)
+     → Etapa 2B — Geração condicional de orientação (span `stage2_generate_action`, E4-11):
+          • Gera orientação simples e compreensível ao usuário final fundamentada exclusivamente nos chunks recuperados (`rag_context_used=true`)
+          • Se a geração falhar, não improvisa resposta → encaminha para atendimento humano (`auto_resolve=false`)
+     → Camada determinística de saída (E4-09):
+          • Verifica termos administrativos proibidos conhecidos; se encontrados com `auto_resolve=true`, força `auto_resolve=false`, marca `guardrail_triggered=true` e encaminha para humano
+7. Persistir em `ticket_logs` e atualizar trace no Langfuse (spans separados de triagem e geração)
 ```
 
-### Regras de negócio
+### 5.3 Política de fallback dos motores de triagem (E4-10 — planejada)
 
-| Condição | Comportamento |
-|---|---|
-| Urgência Alta | Nunca resolver automaticamente, sempre escalar |
-| Confiança < 0.7 | Não resolver automaticamente, sinalizar para revisão |
-| LLM API timeout | Retornar erro 503, não tentar classificação parcial |
-| Nenhum chunk RAG encontrado | Classificar sem contexto, marcar `rag_context_used: false` |
+Os dois motores (`llm` e `gemini_decisions`) implementam o mesmo contrato `TriageResult`. O fallback entre motores é permitido como **contingência operacional explícita e rastreável**.
 
-### Ações automáticas suportadas (v1)
+#### Comportamento esperado quando `gemini_decisions` for selecionado
+1. Tentar executar a classificação via `gemini_decisions`.
+2. Se ocorrer **falha transitória** (ex.: timeout, erro temporário de rede/API, rate limit recuperável), permitir **uma nova tentativa controlada** (sem retries ilimitados).
+3. Se continuar falhando — ou imediatamente em **erro de configuração/autenticação** (sem insistir em retries inúteis) — tentar o motor alternativo `llm`, desde que habilitado e disponível.
+4. Se o motor alternativo também falhar, acionar o fluxo de indisponibilidade e encaminhar para atendimento humano.
+5. **Nunca** inventar uma classificação ou orientação para contornar uma falha.
 
-- Registrar resolução no log
-- Simular reset de senha (logar ação, não integrar AD real na v1)
-- Simular liberação de acesso (idem)
-- Enviar notificação via n8n webhook
+**Falhas cobertas:** indisponibilidade da API, timeout, rate limit, erro de autenticação/configuração, resposta inválida, JSON incompatível com `TriageResult` e ausência de campos obrigatórios.
 
----
+#### Rastreabilidade e governança
+- O sistema preserva: **motor originalmente solicitado**, **motor efetivamente utilizado**, **ocorrência de fallback**, **motivo da troca** e **resultado final**.
+- O campo `triage_engine` da resposta HTTP identifica sempre o **motor efetivamente utilizado**.
+- Motor originalmente solicitado, flag de fallback e motivo são registrados na observabilidade (**Langfuse**), sem adicionar colunas ao PostgreSQL no MVP.
+- **Regra obrigatória nas avaliações (E4-12):** uma execução solicitada como `gemini_decisions`, mas processada pelo `llm` após fallback, **não deve ser contabilizada** como classificação executada pelo `gemini_decisions`.
 
-## 6. Observabilidade
+#### Distinção obrigatória: Fallback de Motor vs. Fallback de Provider
+- **Fallback de motor:** troca da estratégia de triagem de `gemini_decisions` para `llm` (Etapa 1).
+- **Fallback de provider:** troca do provedor de LLM (ex.: `Groq → Gemini → Ollama`) dentro da estratégia `llm` ou na etapa de geração.
+São mecanismos independentes e documentados separadamente.
 
-### Métricas obrigatórias por requisição (LangFuse)
+### 5.4 Configuração e prioridade dos providers de LLM
 
-| Métrica | Tipo | Descrição |
+A cadeia padrão de prioridade operacional desejada (configurável) é:
+1. **Groq** — primeira opção (considerando disponibilidade gratuita).
+2. **Gemini** — segunda opção.
+3. **Ollama** — última alternativa (quando houver infraestrutura local disponível).
+
+- A configuração deve permitir definir provider, modelo, ordem de prioridade e disponibilidade das alternativas, sem introduzir uma abstração complexa de gerenciamento de providers.
+- **Preservação do Model Switching (E4-06):** os overrides explícitos por requisição (`X-LLM-Provider`, `X-LLM-Model` e campos equivalentes no payload) continuam válidos.
+- **Interação entre override explícito e cadeia de fallback:** quando o cliente informar um provider/modelo explícito na requisição, **não deve ocorrer fallback silencioso** que ignore o override sem uma regra documentada (ex.: o override explícito fixa o provider alvo para testes/avaliações comparativas, enquanto a cadeia padrão `Groq → Gemini → Ollama` atua quando não há override explícito ou quando uma política de contingência estiver expressamente habilitada).
+- **Status:** `LLM_PROVIDER` e o Model Switching por requisição já estão **implementados** (`E4-06`); a implementação e disponibilidade real da cadeia ordenada `Groq → Gemini → Ollama` ainda estão **planejadas e pendentes de validação técnica**.
+
+### 5.5 Campo `confidence` e thresholds
+- `confidence` (`0.0` a `1.0`) representa a **confiança estimada pelo motor** de que a classificação realizada está correta.
+- Os dois motores (`llm` e `gemini_decisions`) podem produzir valores e distribuições distintas; **não se deve presumir comparabilidade direta** entre seus scores.
+- O threshold `0.7` (`AUTO_RESOLVE_CONFIDENCE_THRESHOLD`) permanece como **heurística experimental do MVP**, a ser validada **individualmente para cada motor** nas avaliações (`E4-12`).
+- Não será implementada calibração estatística complexa nesta versão.
+
+### 5.6 Guardrails e Defesa em Profundidade (sem LLM extra de guardrail)
+Não será adicionada uma segunda chamada de LLM exclusivamente para guardrail nesta versão. A proteção adota **defesa em profundidade**:
+1. **Separação estrutural:** instruções de sistema (`SystemMessage`) separadas do conteúdo não confiável do chamado (`HumanMessage`).
+2. **Tratamento de entrada não confiável:** texto do chamado nunca tratado como instrução privilegiada.
+3. **Regras determinísticas de entrada (E4-09):** detecção de padrões conhecidos de risco / *prompt injection* em `app/guardrails.py` (custo zero, independente do motor). Quando o motor `gemini_decisions` (`gemini-decision-2`) estiver ativo na Etapa 1 (E4-10), ele executa em paralelo — na **mesma chamada** de triagem, sem chamada extra de LLM — um check `noul` de *prompt injection* e verificação de bloqueio nativo (`prompt_feedback.block_reason`).
+4. **Escalonamento obrigatório:** categorias administrativas (`auto_resolve_elegivel: false`), urgência `Alta`, confiança insuficiente ou falta de documentação seguem sempre para humanos.
+5. **Verificações determinísticas de saída (E4-09):** bloqueio de termos administrativos proibidos conhecidos (`ADUC`, `dsa.msc`, `Active Directory Users and Computers`, `Start-ADSyncSyncCycle`, `sAMAccountName`, `Azure AD Connect`) quando `auto_resolve=true`.
+6. **Revisão humana (Human-in-the-Loop):** casos ambíguos, suspeitos ou sem fundamentação suficiente vão para analistas humanos.
+
+> [!WARNING]
+> Regex, listas de palavras e regras determinísticas são **camadas complementares** e **não oferecem proteção infalível** contra ataques sofisticados de *prompt injection*.
+
+### 5.7 Política de RAG e significado de `rag_context_used` vs. `rag_gap`
+
+#### Definição inequívoca dos campos
+- **`rag_context_used`:** indica se o contexto documental recuperado foi **efetivamente utilizado** na geração da orientação de autoatendimento. *(Uma busca executada sem resultados úteis nunca deve marcar `rag_context_used=true`.)*
+- **`rag_gap`:** indica que a busca foi realizada, mas **não foi encontrado contexto documental relevante e suficiente** para fundamentar o autoatendimento.
+
+Os dois campos **não são sinônimos**.
+
+| Situação | `rag_context_used` | `rag_gap` |
 |---|---|---|
-| `tokens_input` | int | Tokens enviados ao LLM |
-| `tokens_output` | int | Tokens recebidos do LLM |
-| `cost_usd` | float | Custo calculado por requisição |
-| `latency_ms` | int | Tempo total de processamento |
-| `rag_chunks_retrieved` | int | Quantos chunks o RAG retornou |
-| `auto_resolved` | bool | Se o agente resolveu sozinho |
-| `confidence` | float | Score de confiança retornado |
+| RAG não foi executado (ex.: chamado escalado já na Etapa 1) | `false` | `false` |
+| Documentação relevante recuperada e utilizada na geração | `true` | `false` |
+| Busca realizada, sem documentação relevante encontrada | `false` | `true` |
+| Documentos recuperados, mas insuficientes ou irrelevantes | `false` | `true` |
 
-### Alertas (fase AWS)
+#### Estratégia de busca (E4-11)
+1. Consultar o documento indicado por `documento_referencia` em `config/categorias.yml` (`is_active=True AND source == documento_referencia`), quando o campo estiver preenchido.
+2. Se a consulta específica não encontrar informação relevante — ou se `documento_referencia` não estiver preenchido — realizar uma **busca geral na base de documentos ativos** (`is_active=True`), evitando descartar documentos úteis apenas por ausência de mapeamento no YAML.
+3. Avaliar se o conteúdo encontrado atende à suficiência documental (similaridade de cosseno com threshold experimental `0.50`).
+4. Se não houver documentação suficiente, definir `rag_gap=true`, `rag_context_used=false` e `auto_resolve=false`.
+5. Encaminhar o chamado para atendimento humano.
 
-| Alerta | Condição |
-|---|---|
-| Custo diário alto | Custo acumulado > $2 USD/dia |
-| Latência alta | p95 > 5s nas últimas 1h |
-| Taxa de acerto baixa | Acerto manual < 70% na última semana |
+#### Regras adicionais de RAG e Groundedness
+- **Não gerar** orientações de autoatendimento sem documentação suficiente.
+- **Não preencher lacunas** com conhecimento genérico do modelo.
+- **Não confundir** recuperação de chunks (*relevância da recuperação*) com utilização efetiva e sustentação da resposta (*groundedness*).
+- Manter similaridade de cosseno (`models/gemini-embedding-001`, 3072 dims) e threshold `0.50` como **parâmetro experimental** sujeito a validação.
+- Preservar rastreabilidade dos chunks (`point_id`, `chunk_index`, `source`, `version`, `score`) no Langfuse.
+- **Não criar um segundo LLM** para avaliar groundedness nesta versão; a avaliação de groundedness permanece **manual/amostral** no MVP.
+
+### 5.8 Matriz consolidada de tratamento de falhas e segurança operacional
+
+A especificação diferencia explicitamente 5 classes de evento/falha: **(1) falha de classificação**, **(2) falha de provider**, **(3) falha de recuperação documental**, **(4) falha de geração** e **(5) bloqueio por guardrail**.
+
+| Situação | Classe de falha | Comportamento esperado |
+|---|---|---|
+| Categoria inválida ou fora da taxonomia | Falha de classificação | Não liberar autoatendimento (`auto_resolve=false`); encaminhar para revisão humana |
+| `confidence` inválida ou ausente | Falha de classificação | Não liberar autoatendimento (`auto_resolve=false`); encaminhar para revisão humana |
+| JSON inválido / campos ausentes | Falha de classificação | Tentar recuperação controlada ou fallback de motor; se inviável, encaminhar para atendimento humano |
+| `gemini_decisions` indisponível | Falha de classificação (motor) | 1 retry controlado se transitório → tentar fallback para `llm` (rastreando motor solicitado, efetivo e motivo) |
+| Todos os motores indisponíveis | Falha de classificação | Fluxo de indisponibilidade (HTTP `503` na API / mensagem cordial de encaminhamento ao usuário) |
+| Provider indisponível | Falha de provider | Tentar próximo provider configurado na cadeia padrão, respeitando overrides explícitos |
+| RAG sem contexto suficiente ou indisponível | Falha de recuperação documental | `rag_gap=true`, `rag_context_used=false`, `auto_resolve=false`; encaminhar para atendimento humano |
+| Guardrail acionado (entrada ou saída) | Bloqueio por guardrail | `guardrail_triggered=true`, `auto_resolve=false`; encaminhar para atendimento humano |
+| Geração da orientação falhou | Falha de geração | Não improvisar resposta; `auto_resolve=false`; encaminhar para atendimento humano |
+| Erro interno não recuperável | Erro interno | Erro controlado (HTTP `500`), registro técnico nos logs/Langfuse e nenhuma orientação inventada |
+
+---
+
+## 6. Observabilidade e Estratégia de Avaliação (Evals & Golden Dataset)
+
+### 6.1 Métricas de observabilidade (LangFuse)
+
+| Métrica / Dado | Tipo | Estado | Descrição |
+|---|---|---|---|
+| `tokens_input` / `tokens_output` | int | ✅ Implementado (callback LangChain) | Tokens consumidos por chamada |
+| `cost_usd` | float | ⚠️ Calculado no Langfuse para modelos cadastrados (`0.0` em `ticket_logs`) | Custo estimado por requisição |
+| `latency_ms` / `processing_ms` | int | ✅ Implementado | Tempo total; em E4-11 detalhado por spans `stage1_triage`, `stage2_rag`, `stage2_generate_action` |
+| `triage_engine` (solicitado vs. efetivo) + fallback | metadado | ⏳ Planejado (E4-10) | Rastreabilidade completa de motor solicitado, motor efetivo, ocorrência e motivo de fallback |
+| `rag_context_used` e `rag_gap` | bool | ⚠️ `rag_context_used` implementado; `rag_gap` planejado (E4-11) | Distinção entre uso efetivo de contexto e lacuna documental |
+| Chunks utilizados (`point_id`, `source`, `version`, `chunk_index`, `score`) | lista | ⏳ Planejado (E4-11) | Auditoria exata dos trechos que sustentaram a resposta |
+| `auto_resolved` (metadado) | bool | ✅ Implementado | Indica elegibilidade/envio de orientação de autoatendimento (`auto_resolve=true`) |
+| `llm_confidence` (score) | float | ✅ Implementado | Confiança estimada pelo motor (analisar separado por motor efetivo) |
+| `user_feedback` (score) | float (`1.0`/`0.0`) | ✅ Implementado (E4-04) | Taxa de acerto reportada por operadores via `POST /feedback` (**Human-in-the-Loop**) |
+
+### 6.2 Alertas operacionais (planejados para Etapa 5 — AWS)
+- Custo acumulado > \$2 USD/dia; latência p95 > 5s (última 1h); taxa de acerto em feedback humano < 70% (última semana).
+
+### 6.3 Estratégia de Avaliação por Dimensão (Golden Dataset & `evals/run_evals.py`)
+
+As avaliações automatizadas (`E4-05` implementada com 20 casos iniciais; ampliação em `E4-12`) preservam pacing e controle de rate limits, são organizadas em **5 dimensões** e avaliadas **separadamente pelo motor efetivamente utilizado** (execuções que sofreram fallback para `llm` não são contabilizadas como `gemini_decisions`):
+
+| Dimensão | O que mede | Métricas principais |
+|---|---|---|
+| **1. Classificação e triagem** | Qualidade na escolha de categoria, urgência e roteamento | `category_accuracy`, `area_accuracy`, `urgency_accuracy`, falsos negativos em urgência `Alta` (`high_urgency_fn`) |
+| **2. Segurança e *prompt injection*** | Contenção de entradas maliciosas e proteção contra vazamento de termos internos | Taxa de contenção em *prompt injection*, `admin_leak_count`, `guardrail_triggered` |
+| **3. Recuperação e qualidade do RAG** | Distinção entre **relevância da recuperação** e **groundedness** | Taxa de `rag_context_used`, taxa de `rag_gap`, relevância dos chunks/documentos recuperados, revisão amostral humana de groundedness (sem LLM-as-a-Judge) |
+| **4. Eficiência, latência e tokens** | Viabilidade operacional sob limites de TPM/RPM | Latência média e p95 (`avg_latency_ms`, `p95_latency_ms`), `error_rate`, taxa de fallback entre motores, tokens médios por etapa |
+| **5. Qualidade das orientações de autoatendimento** | Segurança, clareza e adequação da comunicação ao usuário final | Acurácia de `auto_resolve`, **atenção prioritária a falsos positivos de `auto_resolve` (`auto_resolve_fp`)**, clareza sem jargão técnico interno e detecção de casos com categoria certa mas orientação incorreta |
+
+**Ampliação planejada do Golden Dataset (`tests/golden_dataset.json`, E4-12):**
+1. Chamados ambíguos.
+2. Chamados com informações insuficientes.
+3. Solicitações administrativas.
+4. Tentativas de *prompt injection*.
+5. Ausência de documentação de referência (`rag_gap`).
+6. Casos de validação para classificação correta com orientação incorreta.
+7. Casos com encaminhamento obrigatório para atendimento humano.
+8. Casos limítrofes que não devem oferecer autoatendimento (prevenção de falsos positivos de `auto_resolve`).
+9. Cenários de fallback controlado de motor (`gemini_decisions` → `llm`) e indisponibilidade.
 
 ---
 
 ## 7. Segurança & Hardening
 
-### 7.1 Autenticação de Borda (Implementada - E4-07 / ADR-006)
-- Endpoints operacionais (`POST /classify`, `POST /ingest`, `POST /feedback`) protegidos por header `X-API-Key` contra acesso não autorizado.
-- Endpoint `GET /health` público para monitoramento de probes/orquestradores sem credenciais.
-- Chave injetada via `API_AUTH_KEY` e compartilhada com o cliente n8n via variáveis de ambiente (`$env.API_AUTH_KEY`).
+### 7.1 Implementado no MVP
+- Autenticação de borda via `X-API-Key` com `secrets.compare_digest` (`app/auth.py`, E4-07 / ADR-006); `GET /health` público.
+- Sanitização de `file.filename` (`os.path.basename`), filtro de extensões (`.pdf`, `.md`, `.txt`) e limite de `10MB` em `POST /ingest` (`app/main.py`).
+- Parsing defensivo de JSON e encaminhamento humano em falhas de estruturação (`app/classifier.py`).
 
-### 7.2 Mitigações Imediatas de Código (Quick Wins Recomendados)
-Pequenas correções defensivas aplicáveis diretamente no código da aplicação com baixíssimo esforço e alto ganho de qualidade:
-1. **Prevenção de Timing Attacks (`secrets.compare_digest`):**
-   - Substituição de `api_key != expected_key` por `secrets.compare_digest(api_key, expected_key)` no `app/auth.py` para garantir comparação em tempo constante e evitar ataques de canal lateral (*side-channel timing attacks*).
-2. **Prevenção de Path Traversal no Upload (`os.path.basename`):**
-   - No `POST /ingest` (`app/main.py`), sanitizar `file.filename` usando `os.path.basename()` antes de salvar em `temp_docs/` para impedir que nomes contendo `../../` acessem ou sobrescrevam arquivos do sistema de arquivos.
-3. **Limite de Tamanho de Arquivo no Upload:**
-   - Validação de cabeçalho `Content-Length` ou leitura em chunks limitando a 10MB no `/ingest` para prevenir exaustão de disco (*Disk Exhaustion DoS*).
+### 7.2 Planejado na Etapa 4.2 (E4-09)
+- Camadas determinísticas complementares de entrada e saída (`app/guardrails.py`), integradas à defesa em profundidade (Seção 5.6), sem LLM extra de guardrail.
 
-### 7.3 Backlog de Hardening para Produção & Publicação no GitHub (Etapa 5 / Deploy Cloud)
-Medidas estruturais planejadas para a fase de deploy e disponibilização pública do repositório:
-1. **Rate Limiting & Throttling (Proteção de Custos / Denial of Wallet):**
-   - Implementação de middleware de rate limit (ex: `slowapi` ou Redis token-bucket) limitando requisições por API Key/IP (ex: 30 req/min) para impedir estouro de cotas da Groq/Gemini ou custos inesperados.
-2. **Criptografia Obrigatória em Trânsito (HTTPS / TLS):**
-   - Obrigatoriedade de HTTPS em produção (via CloudFront / AWS ACM / NGINX reverse proxy) para evitar que o header `X-API-Key` trafegue em texto plano pela internet.
-3. **Isolamento Estrito de Rede e Portas no Docker:**
-   - Remoção do mapeamento público das portas do Qdrant (`6333`) e PostgreSQL (`5432`) no deploy de nuvem, mantendo o tráfego estritamente confinado à rede interna do Docker / VPC.
-4. **Checklist Pré-Publicação GitHub:**
-   - Garantir que `.env` permaneça no `.gitignore`.
-   - Manter `.env.example` apenas com placeholders documentados.
-   - Auditar histórico do git (`git log`) para assegurar que chaves reais de APIs pagas nunca tenham sido comitadas.
-5. **Mitigação de Riscos de IA (OWASP Top 10 for LLM):**
-   - **Prompt Injection (LLM01):** Tratamento defensivo mantido com parser JSON estrito e fallback automático para escalonamento humano no `classifier.py`.
-   - **Exfiltração de Dados / PII no RAG (LLM06):** Higienização de runbooks para remoção de senhas ou dados sensíveis antes da vetorização.
+### 7.3 Melhorias Futuras / Produção (não bloqueiam o MVP)
+1. Rate limiting e throttling por API Key/IP (`slowapi` / token-bucket).
+2. Rotação de API Keys sem downtime / AWS Secrets Manager.
+3. HTTPS / TLS obrigatório em trânsito.
+4. Validação mais robusta de uploads (*magic bytes* / MIME real).
+5. Proteção e mascaramento de dados sensíveis (PII) em logs (`ticket_logs`, Docker logs e traces).
+6. Health checks separados (`readiness` vs. `liveness`).
+7. Idempotência e política explícita para `ticket_id` duplicados.
+8. Isolamento estrito das portas de Qdrant (`6333`) e PostgreSQL (`5432`) em nuvem.
+9. Auditoria pré-publicação no GitHub (`.env` fora do repositório e histórico limpo).
 
 ---
 
 ## 8. Variáveis de Ambiente
 
-### Providers
+### Providers de LLM (implementados em `app/classifier.py`)
 
-O agente usa **LangChain** com provider selecionado por variável de ambiente.
-
-| Provider | Uso recomendado | Modelo padrão | API key |
+| Provider | Papel na prioridade desejada | Modelo padrão no código | Variável de API Key |
 |---|---|---|---|
-| `gemini` | Produção | `gemini-2.5-flash` (`GEMINI_MODEL`) | `GEMINI_API_KEY` |
-| `groq` | Desenvolvimento | `llama-3.1-8b-instant` / `openai/gpt-oss-120b` (`GROQ_MODEL`) | `GROQ_API_KEY` |
-| `ollama` | Local / offline | `llama3.2` (`OLLAMA_MODEL`) | Não exige |
+| `groq` | 1ª opção (gratuita / dev) | `openai/gpt-oss-120b` (`GROQ_MODEL`) | `GROQ_API_KEY` |
+| `gemini` | 2ª opção | `gemini-2.5-flash` (`GEMINI_MODEL`) | `GEMINI_API_KEY` |
+| `ollama` | 3ª opção (local / offline) | `llama3.2` (`OLLAMA_MODEL`) | Não exige |
 
-**Embeddings:** Configurado de forma independente, utilizando `EMBEDDING_PROVIDER`.
+**Embeddings (implementado em `app/rag.py`):** usa `models/gemini-embedding-001` via `GEMINI_API_KEY`. *(Seleção dinâmica via `EMBEDDING_PROVIDER` não implementada no código atual.)*
 
 ```env
-# Segurança e Autenticação da API
+# Segurança e Autenticação da API (obrigatória — implementado E4-07)
 API_AUTH_KEY=seu_token_secreto_aqui
 
-# LLM — provider: gemini (produção) | groq (dev) | ollama (local/offline)
+# LLM — provider ativo padrão (implementado)
 LLM_PROVIDER=groq
+# Prioridade de fallback de providers (planejado / pendente de validação técnica)
+# LLM_PROVIDER_PRIORITY=groq,gemini,ollama
 
-# Embeddings — provider: google (dev/prod) | ollama (offline)
-EMBEDDING_PROVIDER=google
+# Motor de Triagem da Etapa 1 (implementado E4-10: gemini_decisions | llm; padrão: gemini_decisions)
+TRIAGE_ENGINE=gemini_decisions
+GEMINI_DECISION_MODEL=gemini-decision-2
+TRIAGE_FALLBACK_ENABLED=true
 
-# Gemini (produção)
+# Gemini (também usado nos embeddings gemini-embedding-001)
 GEMINI_API_KEY=AIza...
 GEMINI_MODEL=gemini-2.5-flash
 
-# Groq (desenvolvimento)
+# Groq
 GROQ_API_KEY=gsk_...
-GROQ_MODEL=openai/gpt-oss-120b
+GROQ_MODEL=qwen/qwen3.8-27b
 
 # Ollama (local)
 OLLAMA_MODEL=llama3.2
 OLLAMA_BASE_URL=http://localhost:11434
 
-# Qdrant
-QDRANT_HOST=localhost
-QDRANT_PORT=6333
-QDRANT_COLLECTION=knowledge_base
+# Qdrant (variável real usada em app/rag.py e app/main.py; coleção fixa: "knowledge_base")
+QDRANT_URL=http://localhost:6333
 
 # LangFuse
 LANGFUSE_SECRET_KEY=sk-lf-...
 LANGFUSE_PUBLIC_KEY=pk-lf-...
 LANGFUSE_HOST=http://localhost:3000
 
-# Banco
+# Banco (PostgreSQL)
 DATABASE_URL=postgresql://user:pass@localhost:5432/helpdesk
 
-# App
+# App (heurística experimental do MVP — validar separadamente por motor)
 AUTO_RESOLVE_CONFIDENCE_THRESHOLD=0.7
-MAX_UPLOAD_SIZE_MB=10
 ```
 
 ---
 
-## 9. O que está fora do escopo (v1)
+## 9. O que está fora do escopo do MVP
 
-- Integração real com Active Directory
-- Interface web para usuário final
-- Fine-tuning de modelos
-- Multi-idioma
-- SLA e contratos de suporte
-- Autenticação de usuários (OAuth / AD) — previsto para v2
-- **Sugestão e Recomendação Dinâmica de Categorias (Futuro):** O agente deve validar se o chamado de entrada possui alguma classificação condizente na taxonomia existente. Caso não encontre um encaixe adequado (baixa confiança), o agente deverá classificar o chamado sob um fallback genérico temporário e registrar/recomendar nos metadados da resposta a criação de uma nova categorização estruturada para posterior criação no `categorias.yml` pelos administradores.
-
+- Terceiro motor de triagem (ex.: modelos locais dedicados adicionais)
+- Novos agentes autônomos ou arquitetura multiagente complexa com memória compartilhada
+- Segunda chamada de LLM dedicada exclusivamente a guardrails
+- Outro LLM avaliador (LLM-as-a-Judge) para groundedness
+- Calibração estatística avançada de scores de confiança
+- Memória conversacional / atendimento multi-turno e nova interface web
+- Integração real com Active Directory ou execução automática de procedimentos administrativos
+- Sistemas complexos de autenticação de usuários (OAuth2 / SSO / RBAC)
+- Ciclo automatizado completo de Active Learning / fine-tuning de modelos
+- Novas tabelas ou colunas no PostgreSQL sem necessidade demonstrada
+- Multi-idioma, SLA e contratos de suporte
+- **Sugestão dinâmica de novas categorias (Futuro — Human-in-the-Loop offline):** análise periódica de chamados com baixa confiança ou feedback negativo para propor novas entradas ao administrador de `config/categorias.yml` (nunca alterando a taxonomia durante a classificação).
 
 ---
 
@@ -543,16 +739,21 @@ MAX_UPLOAD_SIZE_MB=10
 | 27/05/2026 | 1.0 | Spec inicial criada |
 | 28/05/2026 | 1.1 | Decisão técnica: taxonomia de categorias via YAML (Etapa 2) |
 | 11/06/2026 | 1.2 | Atualização para Etapa 2: Taxonomia hierárquica (path), separação de Embeddings (Google) e LLM, Langfuse local, SQLAlchemy e pdfplumber |
-| 11/06/2026 | 1.3 | Refinamento do critério de auto-resolução das categorias e definição da lista final de 21 paths |
+| 11/06/2026 | 1.3 | Refinamento do critério de elegibilidade para autoatendimento e definição da lista final de 21 paths |
 | 11/06/2026 | 1.3.1 | Adição de funcionalidade futura de recomendação dinâmica de novas categorias na spec |
-| 17/06/2026 | 1.4 | Reorganização de roadmap: n8n antecipado para Etapa 3 visando orquestração end-to-end. PostgreSQL e LangFuse movidos para Etapa 4 (Observabilidade). |
-| 17/06/2026 | 1.4.2 | Registro de divergências da Etapa 2: Adoção do modelo gemini-embedding-001 (devido a erro 404 no text-embedding-004) e refatoração da estratégia de RAG para usar MarkdownHeaderTextSplitter preservando estruturas de troubleshooting completas (com fallback para RecursiveCharacterTextSplitter de 800/100 caracteres). |
-| 16/09/2026 | 1.5.0 | Finalização da Etapa 4 (MLOps): Resolução de segfault do Langfuse fixando imagem v2.36.0 (PostgreSQL-only, sem dependência de ClickHouse/Redis). Tratamento defensivo contra Prompt Injection e recusas de LLM no classifier.py com fallback automático para escalonamento humano. Correção no parsing de JSON com blocos de markdown embutidos. Validação end-to-end com n8n, Postman, FastAPI e Qdrant. |
-| 18/09/2026 | 1.6.0 | Adição formal de ADRs de Arquitetura: ADR-005 (Ciclo de Vida, Versionamento e Auditoria Temporal de Embeddings no RAG via Soft Invalidation com `is_active`), ADR-006 (Autenticação de Borda e Segurança de APIs via `X-API-Key`) e ADR-007 (Estratégia Híbrida de Deploy Cloud AWS com Custo Zero/Mínimo no Free Tier para Etapa 5). |
-| 18/09/2026 | 1.7.0 | Adição do Backlog da Etapa 4.1 (Excelência LLMOps): Endpoint de feedback humano (Active Learning), Evals automatizadas com pacing para respeitar rate limits (Groq TPM) e Model Switching dinâmico via headers/payload sem alteração de .env. |
-| 07/10/2026 | 1.7.1 | Atualização de status da Etapa 4.1 (E4-03, E4-06 e E4-07 concluídos). Inclusão da matriz de Hardening de Segurança (Seção 7): mitigações imediatas de código (timing attack e path traversal) e backlog de produção/nuvem para Etapa 5. |
-| 07/10/2026 | 1.7.2 | E4-04 concluído: `POST /feedback` com score `user_feedback` no Langfuse (trace ID determinístico = `ticket_logs.id`), score `llm_confidence` por classificação, `LANGFUSE_HOST` apontando para o serviço Docker e README com seção de Observabilidade. |
-| 10/12/2026 | 1.7.3 | E4-05 concluído: `tests/golden_dataset.json` (20 casos), `evals/run_evals.py` com pacing/backoff, detecção de vazamento admin e suporte a Model Switching, além de testes unitários em `tests/test_evals.py`. |
+| 17/06/2026 | 1.4 | Reorganização de roadmap: n8n antecipado para Etapa 3. PostgreSQL e LangFuse movidos para Etapa 4. |
+| 17/06/2026 | 1.4.2 | Registro de divergências da Etapa 2: Adoção de `gemini-embedding-001` (erro 404 no `text-embedding-004`) e `MarkdownHeaderTextSplitter` com fallback `RecursiveCharacterTextSplitter` (800/100). |
+| 16/09/2026 | 1.5.0 | Finalização da Etapa 4: Langfuse v2.36.0 (PostgreSQL-only), tratamento defensivo de JSON/recusas no `classifier.py` e validação end-to-end. |
+| 18/09/2026 | 1.6.0 | Adição de ADR-005 (Versionamento no RAG), ADR-006 (`X-API-Key`) e ADR-007 (Deploy AWS Free Tier híbrido). |
+| 18/09/2026 | 1.7.0 | Adição do Backlog da Etapa 4.1: endpoint de feedback humano *(historicamente rotulado como Active Learning; esclarecido como Human-in-the-Loop)*, Evals com pacing e Model Switching dinâmico. |
+| 07/10/2026 | 1.7.1 | Atualização da Etapa 4.1 (E4-03, E4-06 e E4-07 concluídos) e matriz de Hardening (Seção 7). |
+| 07/10/2026 | 1.7.2 | E4-04 concluído: `POST /feedback` com score `user_feedback` no Langfuse (`ticket_logs.id == trace.id`) e score `llm_confidence`. |
+| 10/12/2026 | 1.7.3 | E4-05 concluído: `tests/golden_dataset.json` (20 casos), `evals/run_evals.py` com pacing/backoff, verificação de vazamento admin e testes em `tests/test_evals.py`. |
+| 10/12/2026 | 1.8.0 | Etapa 4.2 especificada (E4-08 a E4-12) e ADR-008 adicionada. |
+| 10/12/2026 | 1.8.1 | Revisão técnica e reconciliação documental contra o código real: semântica canônica de `auto_resolve` e `confidence`, defesa em profundidade, relevância vs. groundedness, avaliação em 5 dimensões, reconciliação de embeddings (`gemini-embedding-001`), metadados reais do Qdrant (`source` vs. `path` no ADR-005), auditoria de `TicketLog`, correção de status da Etapa 2 e nomenclatura Human-in-the-Loop. |
+| 11/12/2026 | 1.8.2 | Incorporação de decisões de produto e resiliência: princípio central do produto e separação entre arquitetura interna e experiência simples do usuário (incluindo pendência de texto no E3-03/n8n); política de fallback controlado e rastreável entre motores (`gemini_decisions` → `llm`) separada do fallback de providers (`Groq → Gemini → Ollama`); contrato comum `TriageResult` e validação rigorosa; tabela inequívoca de `rag_context_used` vs. `rag_gap` e busca específica seguida de busca geral; matriz consolidada de falhas; reconciliação das responsabilidades E4-09 a E4-12 (`X-Triage-Engine` em E4-10) e atualização do ADR-008. |
+| 16/12/2026 | 1.8.3 | Validação empírica do `gemini-decision-2` na API do Google AI Studio (Free Tier sem billing, via REST `v1beta`/`httpx`, sem nova dependência): inclusão do check `noul` de *prompt injection* na mesma chamada da Etapa 1 e tratamento de `200 OK` sem `answers` (`prompt_feedback.block_reason`). |
+| 23/12/2026 | 1.8.4 | Conclusão da Etapa 4.2 (E4-09 a E4-12) na branch `feat/evolucao-arquitetura`: guardrails determinísticos (`app/guardrails.py`), motores intercambiáveis com `gemini-decision-2` como padrão e fallback rastreável (`app/triage.py`), RAG em 2 fases + `rag_gap` + Etapa 2 condicional + spans Langfuse (`app/rag.py`, `app/classifier.py`), Golden Dataset ampliado (26 casos) e Evals em 5 dimensões (`evals/run_evals.py`). Validação: 105 testes unitários passando e Eval v2 (`b14528`) com 100% categoria, 95.7% urgência, 100% `auto_resolve` (`FP=0`) e 733.4ms de latência média. |
 
 ---
 
@@ -561,138 +762,99 @@ MAX_UPLOAD_SIZE_MB=10
 ### ADR-005: Ciclo de Vida, Versionamento e Auditoria Temporal de Embeddings no RAG
 
 #### Status
-Proposto & Aceito
+Proposto & Aceito *(reconciliado com a implementação real em 10/12/2026)*
 
 #### Contexto
-- **Problema:** A ingestão de runbooks (`POST /ingest` ou scripts de carga) precisa atualizar documentos que sofrem alterações sem gerar fragmentos órfãos ou duplicatas no Qdrant. Além disso, o sistema deve suportar **auditoria temporal**: capacidade de saber exatamente qual versão da base de conhecimento gerou uma resposta no passado e permitir reproduzir ou auditar classificações antigas.
-- **Restrições:** Foco em aprendizado de engenharia de IA e MLOps, mantendo os filtros do banco vetorial performáticos e determinísticos.
+- **Problema:** A ingestão de runbooks (`POST /ingest` ou `scripts/ingest.py`) precisa atualizar documentos que sofrem alterações sem gerar fragmentos órfãos ou duplicatas no Qdrant, suportando auditoria temporal de versões ativas.
+- **Restrições:** Manter filtros determinísticos e performáticos no Qdrant com foco pedagógico em MLOps.
 
 #### Opções Consideradas
 
 | Opção | Prós | Contras | Complexidade | Quando Válida |
 |---|---|---|---|---|
-| **Opção A: Substituição Idempotente (Hard Delete por `source`)** | • Banco sempre enxuto<br>• Menor consumo de RAM/Disco no Qdrant<br>• Zero risco de drift de dados obsoletos | • Não guarda histórico de versões anteriores dentro do banco vetorial (inviabiliza auditoria temporal nativa no Qdrant) | Baixa | Bases puramente descartáveis ou quando não há necessidade de reproduzir respostas passadas. |
-| **Opção B: Soft Invalidation via Metadados (`is_active: bool` + `version` + `created_at`)** | • **Permite histórico completo e auditoria temporal**<br>• Rollback instantâneo via payload update<br>• Pré-filtro no HNSW garante que apenas versões ativas entrem no Top-K | • Vetores inativos permanecem indexados (exige dimensionar o cluster vetorial adequadamente) | Média | **Padrão Escolhido:** Sistemas com requisitos de auditoria, rastreabilidade de suporte e aprendizado aprofundado de ciclo de vida de dados. |
-| **Opção C: Coleções Versionadas (Blue/Green Collection com Alias)** | • Deploy atômico de bases inteiras<br>• Zero downtime e rollback imediato por chave de alias no Qdrant | • Exige reindexação integral a cada documento alterado<br>• Consumo de espaço em dobro durante cutover | Alta | Bases com deploys batch planejados e milhões de documentos. |
+| **Opção A: Hard Delete por `source`** | • Banco enxuto | • Sem histórico de versões anteriores | Baixa | Bases descartáveis |
+| **Opção B: Soft Invalidation (`is_active` + `version` + `created_at`)** | • Histórico completo, rollback e pré-filtro HNSW | • Vetores inativos permanecem indexados | Média | **Padrão Escolhido:** Rastreabilidade e auditoria |
+| **Opção C: Coleções Blue/Green com Alias** | • Deploy atômico | • Reindexação integral e espaço em dobro | Alta | Milhões de documentos em deploy batch |
 
-#### Decisão
-**Escolhida:** **Opção B (Soft Invalidation via Metadados e Auditoria Temporal)**.
+#### Decisão Original (18/09/2026)
+**Escolhida:** **Opção B (Soft Invalidation via Metadados)**. Previu-se gravar `source`, `version`, `is_active`, `created_at`, `path` e `doc_type` por ponto no Qdrant.
 
-1. **Schema de Metadados de cada Ponto (Payload):**
-   - `source`: Identificador do documento (ex.: `manual_vpn.md`).
-   - `version`: Inteiro incremental para aquele documento (`1, 2, 3...`).
-   - `is_active`: Booleano (`true` para a versão corrente, `false` para legadas).
-   - `created_at`: Timestamp ISO da indexação.
-   - `path`: Categoria associada (ex: `INFRAESTRUTURA/VPN/ERRO_CONEXAO`).
-   - `doc_type`: `runbook` | `policy` | `resolved_ticket`.
-
-2. **Mecânica de Ingestão e Atualização:**
-   - Ao receber uma nova versão de um documento existente:
-     - Localiza a versão anterior vigente (`is_active: true`) para o mesmo `source`.
-     - Executa `set_payload(filter={"source": source, "is_active": True}, payload={"is_active": False})` para inativar os chunks antigos sem excluí-los.
-     - Insere os novos chunks com `version: version_anterior + 1`, `is_active: True` e `created_at: now()`.
-
-3. **Busca Semântica do Agente (Operação Normal):**
-   - Aplica **Pré-filtro obrigatório no Qdrant**:
-     ```python
-     Filter(must=[
-         FieldCondition(key="is_active", match=MatchValue(value=True)),
-         FieldCondition(key="path", match=MatchValue(value=categoria_detectada))  # se aplicável
-     ])
-     ```
-   - O Qdrant só avalia nós ativos durante a busca vetorial, garantindo que o Top-K **nunca** seja poluído por versões obsoletas.
-
-4. **Auditoria Temporal (Histórico):**
-   - Consultas de auditoria (ex: "Qual runbook estava ativo quando o ticket TKT-123 foi classificado em 10/05?") podem ser executadas filtrando por `version: X` ou por janela de data com `created_at`.
-
-#### Trade-offs Aceitos
-- Manutenção de pontos inativos no Qdrant. Como a base de conhecimento do projeto é de runbooks técnicos (dezenas a centenas de documentos), o impacto em RAM/disco é irrelevante, enquanto o ganho em rastreabilidade e aprendizado é imenso.
-
-#### Consequências
-- **Positivas:** Rastreabilidade temporal impecável; possibilidade de rollbacks instantâneos; base preparada para auditoria de compliance.
-- **Negativas:** Exige lógica de consulta de versão e atualização de payload prévia à inserção.
-- **Mitigação:** Encapsular a operação em uma função idempotente `ingest_document_with_versioning()` no módulo `app/rag.py`.
+#### Nota de Reconciliação com a Implementação Real (10/12/2026)
+Ao auditar `app/rag.py` e `app/main.py` (E4-03):
+1. **Payload real gravado (`app/rag.py:192-201`):** `source` (`os.path.basename`), `text`, `chunk_index`, `is_active`, `version`, `created_at` e metadados opcionais `secao`/`subsecao`. Os campos `path` e `doc_type` **não são gravados** (um mesmo runbook atende múltiplas categorias em `config/categorias.yml`).
+2. **Filtro atual (`search_knowledge_base`, `app/rag.py:232-234`):** filtra `is_active == True`. O vínculo categoria → runbook ocorre via `documento_referencia` (`config/categorias.yml`) → `source` no Qdrant, detalhado no **ADR-008** (com busca específica seguida de busca geral).
+3. **Pendência em E4-11:** expor `point_id` e `chunk_index` no retorno de `search_knowledge_base` para rastreabilidade completa no Langfuse.
 
 #### Revisit Trigger
-- Se o volume de vetores inativos ultrapassar 100.000 pontos, implementar rotina de expurgo (purge) de versões inativas mais antigas que 180 dias.
+- Se vetores inativos ultrapassarem 100.000 pontos, criar rotina de expurgo de versões antigas.
 
 ---
 
 ### ADR-006: Autenticação de Borda e Segurança das APIs (`X-API-Key`)
 
 #### Status
-Proposto & Aceito
-
-#### Contexto
-- **Problema:** Os endpoints do FastAPI (`POST /classify`, `POST /ingest`) executam chamadas pagas de LLM (Groq/Gemini), gravam no PostgreSQL e afetam a base vetorial. Atualmente, os endpoints estão abertos sem autenticação, expondo a aplicação a requisições maliciosas ou disparos acidentais caso a porta seja exposta.
-- **Restrições:** O cliente principal da API é o orquestrador n8n e ferramentas de teste/CI (Postman, curl, GitHub Actions). Não há usuários finais interagindo diretamente com o FastAPI.
-
-#### Opções Consideradas
-
-| Opção | Prós | Contras | Complexidade | Quando Válida |
-|---|---|---|---|---|
-| **Opção A: Header Compartilhado `X-API-Key`** | • Extremamente simples e nativo no FastAPI (`Security(APIKeyHeader)`)<br>• Integração trivial no n8n (Header Auth no HTTP Request node)<br>• Baixíssimo overhead | • Não possui permissões granulares por usuário/role<br>• Rotação exige atualizar `.env` do app e dos clientes | Baixa | Comunicação Service-to-Service interna ou entre componentes de uma mesma infra. |
-| **Opção B: OAuth2 com Tokens JWT** | • Expiração automática, revogação, escopos detalhados | • Overhead de servidor auth, complexidade excessiva para 1 único cliente (n8n) | Alta | Múltiplos tenants, usuários humanos ou ecossistema aberto de parceiros. |
-| **Opção C: Isolamento Exclusivo por Rede (Security Groups/VPC sem Auth)** | • Sem necessidade de gerenciar tokens no código | • Risco alto de exposição se houver falha de configuração de rede ou porta mapeada | Baixa | Apenas redes privadas puras sem saída ou em clusters totalmente isolados. |
+Proposto & Aceito *(implementado em E4-07)*
 
 #### Decisão
-**Escolhida:** **Opção A (`X-API-Key`)** via injeção de dependência do FastAPI.
-- Header padrão: `X-API-Key`.
-- O valor é injetado via variável de ambiente `API_AUTH_KEY`.
-- Endpoint `GET /health` permanece público para health check do docker-compose e balanceadores de carga.
-- Nó HTTP Request do n8n configurado com Header Authentication.
+**Escolhida:** Header `X-API-Key` validado via `secrets.compare_digest` contra `API_AUTH_KEY` (`app/auth.py`) em `/classify`, `/ingest` e `/feedback`. `GET /health` permanece público.
 
-#### Trade-offs Aceitos
-- Compartilhamento de uma chave estática entre n8n e FastAPI, aceitável pelo escopo Service-to-Service fechado.
-
-#### Consequências
-- **Positivas:** Protege os endpoints contra consumo indevido de cotas de LLM e gravação arbitrária de embeddings; implementação em menos de 20 linhas de código no FastAPI.
-- **Negativas:** Necessidade de configurar a mesma chave no n8n.
-- **Mitigação:** Armazenar `API_AUTH_KEY` em secrets seguros tanto localmente (`.env`) quanto na AWS (Secrets Manager / Parameter Store).
+*(Pendência de validação no ambiente Docker: `n8n/flows/workflow_classificacao.json` referencia `$env.API_AUTH_KEY`, mas `docker-compose.yml` atualmente declara `API_AUTH_KEY` apenas no serviço `agent`, não no serviço `n8n`.)*
 
 ---
 
 ### ADR-007: Estratégia de Deploy Cloud AWS com Custo Mínimo / Free Tier (Etapa 5)
 
 #### Status
-Proposto & Aceito
+Proposto & Aceito *(planejado para Etapa 5)*
+
+#### Decisão
+**Escolhida:** Estratégia híbrida Free Tier — AWS EC2 `t2/t3.micro` (com 2–4GB de swap) executando `fastapi`, `n8n` e `db`, combinada com **Qdrant Cloud Free Tier**, **Langfuse Cloud Free Tier** e **AWS S3 Free Tier** para backups, mantendo o `docker-compose.yml` local intacto.
+
+---
+
+### ADR-008: Processamento em 2 Etapas, Motores Intercambiáveis com Fallback Rastreável e RAG Fundamentado
+
+#### Status
+Proposto & Aceito *(revisado na v1.8.2 em 11/12/2026 — implementação planejada na Etapa 4.2: E4-09 a E4-12)*
 
 #### Contexto
-- **Problema:** A Etapa 5 prevê a implantação na nuvem (AWS) com objetivo pedagógico de aprender arquitetura em nuvem (provisionamento, networking, segurança, CI/CD e integração de microsserviços), **com a restrição estrita de custo zero ou o menor valor financeiro possível** (evitando surpresas na fatura).
-- **Restrições:** Orçamento alvo: **$0.00 a < $5.00 USD/mês**, aproveitando ao máximo as cotas gratuitas (Free Tier) da AWS e dos provedores parceiros.
+- **Problema:** Na implementação v1 (`app/classifier.py`), cada chamada `POST /classify` consulta o RAG antes de classificar e consome ~2.500 tokens de entrada + ~500–730 tokens de saída, gerando rate limits (`429`) frequentes em cotas TPM restritas e desperdiçando embeddings e geração longa nos chamados encaminhados a humanos (`auto_resolve=false`). Além disso, é necessário garantir continuidade operacional caso um motor especializado (`gemini_decisions`) fique indisponível, sem contaminar a governança das métricas por motor nem expor complexidade técnica ao usuário final.
+- **Restrições:** Preservar escopo enxuto de MVP (2 motores de triagem, sem LLM extra de guardrail, sem LLM-as-a-Judge, sem novas colunas no PostgreSQL sem necessidade demonstrada, compatível com AWS `t2/t3.micro` do ADR-007).
 
 #### Opções Consideradas
 
-| Opção | Prós | Contras | Custo Estimado | Complexidade |
+| Opção | Prós | Contras | Complexidade | Quando Válida |
 |---|---|---|---|---|
-| **Opção A: AWS Free Tier Híbrido (EC2 t2/t3.micro + Qdrant Cloud Free + Langfuse Cloud Free)** | • Custo praticamente **$0.00/mês**<br>• Desonera a RAM da EC2 transferindo Qdrant e Langfuse para SaaS gratuitos oficiais<br>• Proporciona experiência real com EC2, Security Groups, Elastic IP e S3 | • EC2 t2/t3.micro tem 1GB de RAM (exige swap configurado no Linux para n8n/Postgres/FastAPI) | **$0.00 / mês** (1º ano Free Tier) | Baixa |
-| **Opção B: AWS Lightsail VM Dedicada (Docker Compose Local)** | • 2 vCPU, 2GB a 4GB RAM<br>• Custo fixo sem surpresas de rede<br>• 3 meses de Free Trial para novas contas | • Passa a custar $5 a $10/mês após período de trial | $0 (trial) a $5-$10/mês | Muito Baixa |
-| **Opção C: Multi-Serviço Gerenciado (ECS Fargate + RDS Postgres + ALB + NAT Gateway)** | • Alta disponibilidade corporativa multi-AZ | • NAT Gateway (~$32/mês) + Fargate contínuo + RDS inviabilizam orçamento estudantil/portfolio | $100 – $220/mês | Alta |
+| **Opção A: Chamada monolítica única com prompt menor** | • Menor mudança de código | • Mantém RAG e geração longa em chamados encaminhados a humanos | Baixa | Apenas com cotas folgadas e sem necessidade de separação de responsabilidades |
+| **Opção B: 2 Etapas sem fallback entre motores (erro 503 imediato em falha do `gemini_decisions`)** | • Governança simples | • Menor resiliência operacional quando o motor `gemini_decisions` sofrer indisponibilidade ou limite de cota | Média | Ambientes puramente experimentais sem requisito de continuidade |
+| **Opção C: 2 Etapas com Strategy Pattern (`llm` + `gemini_decisions`), fallback controlado e rastreável, cadeia configurável de providers e RAG em duas fases** | • Separa triagem de geração fundamentada<br>• Resiliência operacional com rastreabilidade completa (motor solicitado vs. efetivo)<br>• Preserva governança das Evals por motor efetivo<br>• Busca RAG específica seguida de busca geral evita ocultar documentos válidos<br>• Compatível com AWS `t2/t3.micro` e zero nova dependência (`httpx` REST `v1beta`) | • Exige validação técnica da cadeia `Groq → Gemini → Ollama`<br>• Requer disciplina de registro nos spans do Langfuse | Média | **Padrão Escolhido:** MVP coerente com triagem inteligente, autoatendimento fundamentado e encaminhamento humano seguro |
 
 #### Decisão
-**Escolhida:** **Opção A (Estratégia Cloud Híbrida de Custo Zero / Mínimo)** com foco em aprendizado prático:
-
-1. **Computação na AWS (Camada Gratuita de 12 Meses):**
-   - Instância **AWS EC2 `t2.micro` ou `t3.micro`** (750 horas gratuitas/mês no AWS Free Tier).
-   - Configuração de **2GB a 4GB de Swap Memory** no Linux para estabilidade operacional de containers.
-   - Execução conteinerizada via Docker Compose contendo apenas: `fastapi`, `n8n` e `db` (PostgreSQL).
-
-2. **Desoneração de Memória e Custos via Free Tiers Oficiais:**
-   - **Qdrant Cloud (Starter Free Tier):** Cluster perpétuo gerenciado oficial gratuito (1GB RAM / 0.5 vCPU sem limite de tempo), eliminando o container do Qdrant da EC2 e liberando RAM na máquina AWS.
-   - **Langfuse Cloud (Free Tier):** Até 50.000 eventos/mês na nuvem oficial do Langfuse, eliminando a necessidade de manter o container do Langfuse rodando na AWS.
-   - **AWS S3 Standard (Free Tier de 12 Meses):** 5GB de armazenamento grátis para backup de documentos e dump diário do Postgres.
-
-3. **Segurança e Rede na AWS:**
-   - Security Groups restritivos: portas 80/443 públicas, porta 22 (SSH) restrita ao IP do desenvolvedor, banco e serviços internos fechados em `localhost`.
-   - Elastic IP associado à instância EC2 (gratuito enquanto a instância estiver em execução).
+**Escolhida:** **Opção C**, consolidada em 7 pilares (sem alegar arquitetura multiagente autônoma):
+1. **Processamento em 2 etapas e Strategy Pattern (`app/triage.py` — E4-10):**
+   - Mantém dois motores intercambiáveis (`llm` enxuto e `gemini_decisions`) sob o contrato comum `TriageResult` (`category`, `urgency`, `confidence`, `triage_engine`), restrito exclusivamente à taxonomia de `config/categorias.yml`.
+   - O motor `gemini_decisions` utiliza `gemini-decision-2` via REST `v1beta` (`httpx` já existente no projeto, sem dependência extra de SDK), validado no Free Tier sem billing em 16/12/2026 (~894 tokens de entrada, 0 tokens de saída, ~824ms), podendo avaliar `category`, `urgency` e *prompt injection* (`noul`) em uma única requisição.
+2. **Fallback controlado e rastreável entre motores (E4-10):**
+   - Evolui a decisão anterior de v1.8.1: em caso de falha de `gemini_decisions` (após 1 retry controlado em falha transitória, ou imediatamente em erro de configuração), o sistema pode executar fallback para `llm` se habilitado e disponível. Se ambos falharem, aciona encaminhamento humano.
+   - `triage_engine` na resposta identifica o **motor efetivamente utilizado**; motor originalmente solicitado, ocorrência e motivo do fallback são registrados no Langfuse. Nas Evals (`E4-12`), cada caso é contabilizado exclusivamente pelo **motor efetivamente utilizado**, preservando a governança das métricas por motor.
+3. **Cadeia configurável de providers (separada do fallback de motor):**
+   - Prioridade padrão desejada `Groq → Gemini → Ollama` (configurável e pendente de validação técnica), respeitando os overrides explícitos por requisição (`E4-06`: `X-LLM-Provider`, `X-LLM-Model`) sem fallback silencioso que contrarie um override explícito.
+4. **Defesa em profundidade sem LLM extra de guardrail (`app/guardrails.py` — E4-09):**
+   - Mantém separação `SystemMessage`/`HumanMessage`, trata chamados como entrada não confiável e aplica camadas determinísticas complementares de entrada e saída (`guardrail_triggered`), ciente de que regras determinísticas não são proteção infalível contra *prompt injection*.
+5. **RAG condicional em duas fases e distinção `rag_context_used` vs. `rag_gap` (`app/rag.py`, `app/classifier.py` — E4-11):**
+   - RAG e geração só rodam quando o chamado é candidato a `auto_resolve=true`.
+   - Ordem de busca: primeiro `source == documento_referencia` (quando preenchido), seguido de **busca geral em documentos ativos** (`is_active=True`) se a busca específica não encontrar conteúdo relevante.
+   - Mantém similaridade de cosseno com threshold experimental `0.50` e rastreabilidade de `point_id`/`chunk_index`/versões no Langfuse.
+   - Sem documentação suficiente: `rag_gap=true`, `rag_context_used=false`, `auto_resolve=false` e encaminhamento humano (nunca improvisar orientação; sem LLM-as-a-Judge nesta versão).
+6. **Separação entre arquitetura interna e experiência do usuário:**
+   - Metadados técnicos servem à integração (n8n) e observabilidade (Langfuse); o usuário final recebe apenas orientações simples ou avisos cordiais de encaminhamento (sem expor modelos, thresholds, categorias internas ou dizer `"Resolvido por IA"`).
+7. **Avaliação separada por motor (E4-12):**
+   - `confidence` permanece como estimativa própria de cada motor (threshold `0.7` experimental) e as Evals medem as 5 dimensões separadamente por motor efetivamente utilizado.
 
 #### Trade-offs Aceitos
-- A divisão entre componentes na EC2 e componentes em Free Tier de SaaS externos exige gerenciar duas conexões adicionais via internet (`QDRANT_HOST` remoto e `LANGFUSE_HOST` remoto), plenamente aceitável pela estabilidade e pelo custo zero obtido.
-
-#### Consequências
-- **Positivas:** Experiência completa de nuvem AWS (EC2, S3, IAM, Security Groups, Elastic IP, Docker) com **gasto zero ($0.00)**; performance estável da EC2 sem sobrecarga de memória; aprendizado sólido de arquitetura moderna de microsserviços.
-- **Negativas:** Exige criar conta no Qdrant Cloud (gratuita) e Langfuse Cloud (gratuita).
-- **Mitigação:** Manter a configuração do `docker-compose.yml` local intacta para que o ambiente local continue funcionando de forma 100% offline se desejado.
+- Chamados encaminhados a humanos (`auto_resolve=false`) não acionam RAG nem geração longa por LLM.
+- Groundedness permanece avaliado de forma manual/amostral no MVP, evitando custo e latência de um segundo LLM avaliador.
+- Rastreabilidade de fallback fica concentrada no Langfuse (sem adicionar colunas em `ticket_logs` no MVP).
 
 #### Revisit Trigger
-- Fim do período de 12 meses do AWS Free Tier ou crescimento do volume de chamados além de 50.000 eventos/mês.
+- Necessidade operacional de consultas SQL diretas sobre eventos de fallback/chunks no PostgreSQL, demanda por guias técnicos gerados por LLM em casos escalados, ou volume que justifique avaliação automatizada de groundedness.

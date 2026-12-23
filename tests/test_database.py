@@ -31,10 +31,15 @@ def test_ticket_log_saved_in_database(db_session):
         source="manual"
     )
     
-    with patch("app.rag.search_knowledge_base") as mock_rag, \
+    with patch("app.rag.search_knowledge_base_two_phase") as mock_rag, \
          patch("app.classifier._invoke_llm") as mock_llm:
          
-        mock_rag.return_value = []
+        mock_rag.return_value = {
+            "chunks": [{"point_id": "p1", "chunk_index": 0, "score": 0.9, "text": "Acesse aka.ms/ssprsetup", "source": "reset_senha.md", "version": 1}],
+            "phase_used": "specific",
+            "specific_doc_searched": "reset_senha.md",
+            "fallback_general_used": False,
+        }
         mock_llm.return_value = (
             '{"category": "INFRAESTRUTURA/AD/RESET_SENHA", "urgency": "Baixa", "suggested_action": "Acesse aka.ms/ssprsetup", "auto_resolve": true, "confidence": 1.0}',
             150  # Mock de 150 tokens consumidos
@@ -54,5 +59,5 @@ def test_ticket_log_saved_in_database(db_session):
         assert db_log.urgency == "Baixa"
         assert db_log.auto_resolved is True
         assert db_log.suggested_action == "Acesse aka.ms/ssprsetup"
-        assert db_log.tokens_used == 150
+        assert db_log.tokens_used == 300  # E4-10: Etapa 1 (150) + Etapa 2 (150)
         assert db_log.processing_ms > 0

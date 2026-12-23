@@ -17,6 +17,16 @@ class TicketInput(BaseModel):
     # E4-06: Override dinâmico de modelo por requisição (payload ou header X-LLM-Provider/X-LLM-Model)
     llm_provider: Optional[str] = None  # "gemini" | "groq" | "ollama" — fallback para LLM_PROVIDER do .env
     llm_model: Optional[str] = None     # modelo específico — fallback para *_MODEL do .env
+    # E4-10: Override explícito do motor de triagem (payload ou header X-Triage-Engine)
+    triage_engine: Optional[Literal["llm", "gemini_decisions"]] = None
+
+    @field_validator("text")
+    @classmethod
+    def check_text_not_empty(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("O texto do chamado não pode estar vazio.")
+        return stripped
 
 
 class ClassificationResult(BaseModel):
@@ -28,6 +38,12 @@ class ClassificationResult(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     rag_context_used: bool = False
     processing_ms: int
+    # E4-09: True quando guardrail determinístico de entrada ou saída foi acionado
+    guardrail_triggered: bool = False
+    # E4-10: Motor de triagem efetivamente utilizado ("llm" | "gemini_decisions")
+    triage_engine: str = "llm"
+    # E4-11: True quando busca RAG foi executada mas não encontrou documentação suficiente
+    rag_gap: bool = False
 
     @field_validator("category")
     @classmethod
@@ -63,4 +79,4 @@ class FeedbackResponse(BaseModel):
     status: Literal["feedback_recorded"] = "feedback_recorded"
     ticket_id: str
     updated_at: datetime
-
+
