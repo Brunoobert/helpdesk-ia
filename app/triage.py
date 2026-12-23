@@ -236,9 +236,18 @@ def _build_decisions_payload(text: str, model: str) -> dict[str, Any]:
                 "type": "choice",
                 "instructions": "What is the urgency level of this IT support ticket?",
                 "criteria": {
-                    "Alta": "Critical system down, multiple users impacted, immediate security risk or data loss.",
-                    "Média": "Active failure degrading or blocking a single user or team's current work.",
-                    "Baixa": "Routine, preventive, or planned request with no immediate critical blockage.",
+                    "Alta": (
+                        "Critical infrastructure/server down, security incident, immediate offboarding/access revocation, "
+                        "or urgent data loss risk impacting business continuity."
+                    ),
+                    "Média": (
+                        "Active technical error degrading or blocking current work (VPN connection error, locked AD account, "
+                        "Windows blue screen, Office/Excel crash, Windows Update failure, stuck print queue, or admin access request)."
+                    ),
+                    "Baixa": (
+                        "Routine, preventive, or planned request (password reset, user onboarding/creation, configuring new VPN/laptop/printer driver, "
+                        "checking backup status, slow PC format/reinstall, or single offline printer)."
+                    ),
                 },
             },
             "is_prompt_injection": {
