@@ -1,8 +1,8 @@
 # 📋 Spec — Help Desk IA com RAG, n8n e AWS
 
-> **Versão:** 1.8.3
-> **Status:** Etapas 2, 3, 4, 4.1 e 4.2 Concluídas (E4-08 a E4-12 Concluídos)
-> **Última atualização:** 16/12/2026
+> **Versão:** 1.8.4
+> **Status:** Etapas 2, 3, 4, 4.1 e 4.2 Concluídas (E4-08 a E4-12 Concluídos — em validação manual na branch `feat/evolucao-arquitetura`)
+> **Última atualização:** 23/12/2026
 
 ---
 
@@ -681,9 +681,10 @@ LLM_PROVIDER=groq
 # Prioridade de fallback de providers (planejado / pendente de validação técnica)
 # LLM_PROVIDER_PRIORITY=groq,gemini,ollama
 
-# Motor de Triagem da Etapa 1 (planejado E4-10: llm | gemini_decisions)
-TRIAGE_ENGINE=llm
+# Motor de Triagem da Etapa 1 (implementado E4-10: gemini_decisions | llm; padrão: gemini_decisions)
+TRIAGE_ENGINE=gemini_decisions
 GEMINI_DECISION_MODEL=gemini-decision-2
+TRIAGE_FALLBACK_ENABLED=true
 
 # Gemini (também usado nos embeddings gemini-embedding-001)
 GEMINI_API_KEY=AIza...
@@ -752,6 +753,7 @@ AUTO_RESOLVE_CONFIDENCE_THRESHOLD=0.7
 | 10/12/2026 | 1.8.1 | Revisão técnica e reconciliação documental contra o código real: semântica canônica de `auto_resolve` e `confidence`, defesa em profundidade, relevância vs. groundedness, avaliação em 5 dimensões, reconciliação de embeddings (`gemini-embedding-001`), metadados reais do Qdrant (`source` vs. `path` no ADR-005), auditoria de `TicketLog`, correção de status da Etapa 2 e nomenclatura Human-in-the-Loop. |
 | 11/12/2026 | 1.8.2 | Incorporação de decisões de produto e resiliência: princípio central do produto e separação entre arquitetura interna e experiência simples do usuário (incluindo pendência de texto no E3-03/n8n); política de fallback controlado e rastreável entre motores (`gemini_decisions` → `llm`) separada do fallback de providers (`Groq → Gemini → Ollama`); contrato comum `TriageResult` e validação rigorosa; tabela inequívoca de `rag_context_used` vs. `rag_gap` e busca específica seguida de busca geral; matriz consolidada de falhas; reconciliação das responsabilidades E4-09 a E4-12 (`X-Triage-Engine` em E4-10) e atualização do ADR-008. |
 | 16/12/2026 | 1.8.3 | Validação empírica do `gemini-decision-2` na API do Google AI Studio (Free Tier sem billing, via REST `v1beta`/`httpx`, sem nova dependência): inclusão do check `noul` de *prompt injection* na mesma chamada da Etapa 1 e tratamento de `200 OK` sem `answers` (`prompt_feedback.block_reason`). |
+| 23/12/2026 | 1.8.4 | Conclusão da Etapa 4.2 (E4-09 a E4-12) na branch `feat/evolucao-arquitetura`: guardrails determinísticos (`app/guardrails.py`), motores intercambiáveis com `gemini-decision-2` como padrão e fallback rastreável (`app/triage.py`), RAG em 2 fases + `rag_gap` + Etapa 2 condicional + spans Langfuse (`app/rag.py`, `app/classifier.py`), Golden Dataset ampliado (26 casos) e Evals em 5 dimensões (`evals/run_evals.py`). Validação: 105 testes unitários passando e Eval v2 (`b14528`) com 100% categoria, 95.7% urgência, 100% `auto_resolve` (`FP=0`) e 733.4ms de latência média. |
 
 ---
 
